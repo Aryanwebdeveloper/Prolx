@@ -9,8 +9,9 @@ import {
   Calendar, Trophy, Heart, Rocket, Target, RefreshCw
 } from "lucide-react";
 import { motion, useInView, AnimatePresence } from "framer-motion";
-import { getAcademyCategories, getAcademyCourses, getUpcomingBatches } from "@/app/academy-actions";
+import { getAcademyCategories, getAcademyCourses, getUpcomingBatches, getPublicInstructors } from "@/app/academy-actions";
 import { getMarketingStats } from "@/lib/marketing-stats";
+import type { AcademyInstructor } from "@/types/academy";
 
 // ── Animated Counter ────────────────────────────────────────────────────
 function AnimatedCounter({ end, label, suffix = "", icon: Icon, color }: {
@@ -101,6 +102,7 @@ export default function AcademyPage() {
   const [categories, setCategories] = useState<any[]>([]);
   const [courses, setCourses] = useState<any[]>([]);
   const [batches, setBatches] = useState<any[]>([]);
+  const [instructors, setInstructors] = useState<AcademyInstructor[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Marketing stats — used ONLY on frontend for social proof
@@ -109,20 +111,22 @@ export default function AcademyPage() {
   useEffect(() => {
     async function loadData() {
       setLoading(true);
-      const [cats, crs, bts] = await Promise.all([
+      const [cats, crs, bts, insts] = await Promise.all([
         getAcademyCategories(),
         getAcademyCourses(),
         getUpcomingBatches(),
+        getPublicInstructors(),
       ]);
       setCategories(cats);
       setCourses(crs);
       setBatches(bts);
+      setInstructors(insts);
       setLoading(false);
     }
     loadData();
   }, []);
 
-  // Compute live trainer profiles from DB courses
+  // Live trainer fallback map if instructors table is empty
   const trainerMap: Record<string, { name: string; coursesCount: number; studentCount: number }> = {};
   courses.forEach(c => {
     if (c.instructor_name) {
@@ -134,7 +138,22 @@ export default function AcademyPage() {
     }
   });
 
-  const trainersList = Object.values(trainerMap);
+  const trainersList = instructors.length > 0
+    ? instructors
+    : Object.values(trainerMap).map((t, idx) => ({
+        id: `tr-${idx}`,
+        full_name: t.name,
+        title: "Senior Trainer",
+        bio: null,
+        avatar_url: null,
+        specialization: "Professional Skills",
+        experience_years: 4,
+        rating: 4.9,
+        students_count: t.studentCount || 40,
+        courses_count: t.coursesCount || 1,
+        is_active: true,
+        sort_order: idx + 1,
+      }));
   const totalStudents = courses.reduce((acc, c) => acc + (Number(c.student_count) || 0), 0);
 
   return (
@@ -232,7 +251,20 @@ export default function AcademyPage() {
           ) : (
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
               {categories.map((cat, i) => {
-                const catCourses = courses.filter(c => c.category_id === cat.id || (c.category && c.category.slug === cat.slug));
+                const catCourses = courses.filter(c => {
+                  if (c.category_id === cat.id) return true;
+                  if (c.category && (c.category.id === cat.id || c.category.slug === cat.slug)) return true;
+                  const title = (c.title || "").toLowerCase();
+                  if (cat.slug === "ui-ux-design" && (title.includes("ui") || title.includes("ux") || title.includes("figma") || title.includes("design"))) return true;
+                  if (cat.slug === "graphic-design" && (title.includes("graphic") || title.includes("illustrator") || title.includes("photoshop"))) return true;
+                  if (cat.slug === "full-stack-development" && (title.includes("full stack") || title.includes("web") || title.includes("react") || title.includes("node"))) return true;
+                  if (cat.slug === "mobile-app-development" && (title.includes("mobile") || title.includes("flutter") || title.includes("app"))) return true;
+                  if (cat.slug === "data-science-ai" && (title.includes("ai") || title.includes("machine learning") || title.includes("data"))) return true;
+                  if (cat.slug === "digital-marketing" && (title.includes("marketing") || title.includes("seo") || title.includes("ads"))) return true;
+                  if (cat.slug === "cyber-security" && (title.includes("security") || title.includes("cyber"))) return true;
+                  if (cat.slug === "freelancing-business" && (title.includes("freelance") || title.includes("business") || title.includes("commerce"))) return true;
+                  return false;
+                });
                 return (
                   <motion.div
                     key={cat.id}
@@ -315,20 +347,72 @@ export default function AcademyPage() {
             </div>
           ) : (
             <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {trainersList.map((trainer, i) => (
-                <motion.div key={trainer.name} initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.1, duration: 0.5 }} whileHover={{ y: -6 }}
-                  className="bg-white border border-slate-100 rounded-2xl p-7 text-center hover:shadow-xl hover:shadow-slate-100 transition-all">
-                  <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#0D9488] to-[#0891B2] flex items-center justify-center mx-auto mb-4 shadow-lg text-white text-2xl font-black">
-                    {trainer.name.split(" ").map(w => w[0]).join("").slice(0, 2)}
-                  </div>
-                  <h3 className="font-bold text-[#0F172A] text-lg mb-1" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>{trainer.name}</h3>
-                  <p className="text-[#64748B] text-sm mb-4">Senior Trainer</p>
-                  <div className="flex items-center justify-center gap-4 text-xs text-[#64748B]">
-                    <span className="flex items-center gap-1"><BookOpen size={11} /> {trainer.coursesCount} courses</span>
-                    <span className="flex items-center gap-1"><Users size={11} /> {trainer.studentCount}+</span>
-                  </div>
-                </motion.div>
-              ))}
+              {trainersList.map((trainer: any, i: number) => {
+                const name = trainer.full_name || trainer.name || "Instructor";
+                const initials = name.split(" ").map((w: string) => w[0]).join("").slice(0, 2);
+                return (
+                  <motion.div
+                    key={trainer.id || name}
+                    initial={{ opacity: 0, y: 30 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true }}
+                    transition={{ delay: i * 0.1, duration: 0.5 }}
+                    whileHover={{ y: -6 }}
+                    className="bg-white border border-slate-100 rounded-2xl p-6 text-center hover:shadow-xl hover:shadow-slate-100 transition-all flex flex-col items-center"
+                  >
+                    {trainer.avatar_url ? (
+                      <img
+                        src={trainer.avatar_url}
+                        alt={name}
+                        className="w-20 h-20 rounded-2xl object-cover mx-auto mb-4 shadow-md border border-slate-100"
+                      />
+                    ) : (
+                      <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#0D9488] to-[#0891B2] flex items-center justify-center mx-auto mb-4 shadow-lg text-white text-2xl font-black">
+                        {initials}
+                      </div>
+                    )}
+                    
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <h3 className="font-bold text-[#0F172A] text-lg leading-tight" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>
+                        {name}
+                      </h3>
+                      {trainer.rating && (
+                        <span className="inline-flex items-center gap-0.5 px-2 py-0.5 bg-amber-50 border border-amber-200 text-amber-700 text-[11px] font-bold rounded-full">
+                          <Star size={10} className="fill-amber-400 text-amber-500" />
+                          {Number(trainer.rating).toFixed(1)}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-[#0D9488] text-xs font-semibold mb-1">{trainer.title || "Senior Trainer"}</p>
+                    {trainer.specialization && (
+                      <span className="text-[11px] text-slate-500 bg-slate-50 border border-slate-100 px-2.5 py-0.5 rounded-md mb-2">
+                        {trainer.specialization}
+                      </span>
+                    )}
+
+                    {trainer.bio && (
+                      <p className="text-[#64748B] text-xs line-clamp-2 mb-4 leading-relaxed px-1">
+                        {trainer.bio}
+                      </p>
+                    )}
+
+                    <div className="mt-auto w-full pt-3 border-t border-slate-100 flex items-center justify-around text-xs text-[#64748B]">
+                      <span className="flex items-center gap-1 font-medium">
+                        <BookOpen size={12} className="text-[#0D9488]" /> {trainer.courses_count ?? trainer.coursesCount ?? 1} {(trainer.courses_count ?? trainer.coursesCount) === 1 ? "course" : "courses"}
+                      </span>
+                      <span className="flex items-center gap-1 font-medium">
+                        <Users size={12} className="text-blue-500" /> {trainer.students_count ?? trainer.studentCount ?? 40}+
+                      </span>
+                      {trainer.experience_years && (
+                        <span className="flex items-center gap-1 text-[11px] text-slate-400 font-mono">
+                          {trainer.experience_years}y exp
+                        </span>
+                      )}
+                    </div>
+                  </motion.div>
+                );
+              })}
             </div>
           )}
 

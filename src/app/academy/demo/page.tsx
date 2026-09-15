@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useEffect } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { User, Phone, Mail, BookOpen, Calendar, Clock, Monitor, MapPin, MessageSquare, CheckCircle, ChevronRight, Play } from "lucide-react";
-import { bookDemoClass } from "@/app/academy-actions";
+import { bookDemoClass, getAcademyCourses } from "@/app/academy-actions";
 
-const COURSES = [
+const FALLBACK_COURSES = [
   "Full Stack Web Development", "UI/UX Design", "Digital Marketing", "Mobile App Dev",
   "AI & Machine Learning", "Graphic Design", "React & Next.js", "Python Programming",
   "SEO Optimization", "Cyber Security", "WordPress & Shopify", "Freelancing",
@@ -17,6 +17,19 @@ export default function DemoBookingPage() {
   const [pending, startTransition] = useTransition();
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
+  const [dynamicCourses, setDynamicCourses] = useState<string[]>([]);
+
+  useEffect(() => {
+    async function load() {
+      const crs = await getAcademyCourses();
+      if (crs && crs.length > 0) {
+        setDynamicCourses(crs.map((c: any) => c.title));
+      }
+    }
+    load();
+  }, []);
+
+  const courseList = dynamicCourses.length > 0 ? dynamicCourses : FALLBACK_COURSES;
 
   const [form, setForm] = useState({
     full_name: "", phone: "", email: "", course_interest: "",
@@ -139,7 +152,7 @@ export default function DemoBookingPage() {
                     <BookOpen size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                     <select value={form.course_interest} onChange={e => set("course_interest", e.target.value)} className="w-full pl-9 pr-4 py-3 bg-[#F8FAFC] border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-[#0D9488] transition-all appearance-none">
                       <option value="">Any course</option>
-                      {COURSES.map(c => <option key={c}>{c}</option>)}
+                      {courseList.map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
                   </div>
                 </div>
@@ -192,10 +205,21 @@ export default function DemoBookingPage() {
               {error && <div className="mt-4 bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 text-sm">{error}</div>}
 
               <button type="submit" disabled={pending || !form.full_name || !form.phone || !form.email}
-                className="mt-6 w-full py-4 bg-gradient-to-r from-[#0D9488] to-[#0891B2] text-white font-bold rounded-xl hover:opacity-90 transition-opacity disabled:opacity-60 flex items-center justify-center gap-2 text-base"
+                className="mt-6 w-full py-4 bg-gradient-to-r from-[#0D9488] to-[#0891B2] text-white font-bold rounded-xl hover:opacity-90 transition-opacity disabled:opacity-60 flex items-center justify-center gap-2 text-base shadow-lg shadow-teal-500/20"
               >
                 {pending ? "Booking..." : <><Play size={18} /> Book My Free Demo Class</>}
               </button>
+
+              <div className="mt-4 text-center">
+                <a
+                  href="https://wa.me/923300356046?text=Hi%20Prolx%20Academy,%20I%20want%20to%20inquire%20about%20a%20free%20demo%20class"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 text-xs font-bold text-[#0D9488] hover:underline"
+                >
+                  <span>💬 Have immediate questions? Chat with us on WhatsApp</span>
+                </a>
+              </div>
             </form>
           </div>
         </div>

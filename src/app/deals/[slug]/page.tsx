@@ -1,5 +1,5 @@
 import React from "react";
-import Metadata from "next";
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCampaignBySlug } from "@/app/deals-actions";
 import DealsLandingClient from "@/components/deals/deals-landing-client";

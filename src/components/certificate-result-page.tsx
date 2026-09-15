@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import ProlxNavbar from "@/components/prolx-navbar";
 import ProlxFooter from "@/components/prolx-footer";
-import { formatCertDate, getCertStatus, formatCertDateFull } from "@/lib/certificates";
+import { formatCertDate, getCertStatus, formatCertDateFull, CERTIFICATE_CONFIGS, CertificateType } from "@/lib/certificates";
 import { generateCertificatePDF } from "@/lib/certificate-generator";
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
