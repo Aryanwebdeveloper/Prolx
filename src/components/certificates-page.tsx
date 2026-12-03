@@ -1,130 +1,189 @@
 "use client";
 
-import { useState } from "react";
+import React, { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Search, QrCode, Shield, CheckCircle2, Award, ChevronRight } from "lucide-react";
-import ProlxNavbar from "@/components/prolx-navbar";
-import ProlxFooter from "@/components/prolx-footer";
+import {
+  ArrowRight,
+  Building2,
+  Loader2,
+  QrCode,
+  Search,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+import { brand } from "@/lib/brand";
 
-export default function CertificatesPage() {
-  const [certId, setCertId] = useState("");
+export default function CertificatesPage({ initialId = "" }: { initialId?: string }) {
   const router = useRouter();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [certId, setCertId] = useState(initialId);
+  const [error, setError] = useState("");
+  const [pending, startTransition] = useTransition();
 
-  const handleSearch = (e: React.FormEvent) => {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const trimmed = certId.trim().toUpperCase();
-    if (trimmed) {
-      router.push(`/certificates/${trimmed}`);
+    const cleaned = certId.trim().toUpperCase();
+    if (!cleaned || cleaned.length < 4) {
+      setError("Please enter a valid PROLX certificate ID (for example: PROLX-AB12CD34).");
+      inputRef.current?.focus();
+      return;
     }
-  };
+    setError("");
+    startTransition(() => {
+      router.push(`/certificates/${encodeURIComponent(cleaned)}`);
+    });
+  }
+
+  function handleClear() {
+    setCertId("");
+    setError("");
+    inputRef.current?.focus();
+  }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]" style={{ fontFamily: "'Inter', 'Bricolage Grotesque', sans-serif" }}>
-      <ProlxNavbar />
-
-      {/* Hero Section */}
-      <section className="relative bg-[#0F172A] overflow-hidden">
-        {/* Background glow */}
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-[#0D9488]/20 rounded-full blur-3xl" />
-        </div>
-        <div className="relative max-w-4xl mx-auto px-6 py-24 text-center">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0D9488]/20 border border-[#0D9488]/30 text-[#2DD4BF] text-sm font-semibold mb-6">
-            <Shield size={15} />
-            Certificate Verification Portal
+    <div className="space-y-10">
+      {/* Centered Utility Verification Card */}
+      <div className="mx-auto max-w-2xl rounded-3xl border border-[#DFE8E7] bg-white p-6 sm:p-10 shadow-xl shadow-[#004C48]/8">
+        <div className="flex items-center gap-2.5 text-[#007068]">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EAF5F3]">
+            <ShieldCheck size={20} />
+          </span>
+          <div>
+            <span className="block font-mono text-[10px] font-semibold uppercase tracking-wider">
+              Credential Lookup
+            </span>
+            <h2 className="text-lg font-semibold text-[#101B1D]">
+              Verify a PROLX Certificate
+            </h2>
           </div>
-          <h1 className="text-4xl md:text-6xl font-bold text-white mb-4" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>
-            Verify Your <span className="text-[#2DD4BF]">Certificate</span>
-          </h1>
-          <p className="text-[#94A3B8] text-lg mb-10 max-w-xl mx-auto">
-            Enter your Certificate ID below to instantly verify the authenticity of any Prolx-issued certificate.
-          </p>
+        </div>
 
-          {/* Search Form */}
-          <form onSubmit={handleSearch} className="flex gap-3 max-w-xl mx-auto">
-            <div className="flex-1 relative">
-              <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-[#64748B]" />
+        <p className="mt-3 text-sm leading-relaxed text-[#52696B]">
+          Enter a certificate identification number to confirm the authenticity and current
+          status of an employee, internship, or Academy certificate issued by PROLX.
+        </p>
+
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <div className="space-y-2">
+            <label
+              htmlFor="certificate-id-input"
+              className="block text-xs font-semibold uppercase tracking-wider text-[#101B1D]"
+            >
+              Certificate Identification Number
+            </label>
+            <div className="relative flex items-center">
+              <Search
+                size={18}
+                className="pointer-events-none absolute left-4 text-[#52696B]"
+              />
               <input
+                ref={inputRef}
+                id="certificate-id-input"
+                name="id"
                 type="text"
                 value={certId}
-                onChange={(e) => setCertId(e.target.value)}
+                onChange={(e) => {
+                  setCertId(e.target.value.toUpperCase());
+                  if (error) setError("");
+                }}
+                maxLength={128}
+                autoCapitalize="characters"
+                spellCheck={false}
+                autoComplete="off"
                 placeholder="e.g. PROLX-AB12CD34"
-                className="w-full pl-11 pr-4 py-4 bg-white/10 border border-white/20 rounded-xl text-white placeholder-[#64748B] focus:outline-none focus:border-[#0D9488] focus:bg-white/15 transition-all text-sm font-mono"
+                className="w-full rounded-xl border border-[#c5d6d4] bg-[#F5F8F8] py-3.5 pl-11 pr-11 font-mono text-sm font-semibold tracking-wider text-[#101B1D] placeholder:font-normal placeholder:tracking-normal focus:border-[#007068] focus:bg-white focus:outline-none focus:ring-3 focus:ring-[#007068]/15"
               />
+              {certId && (
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  aria-label="Clear certificate ID"
+                  className="absolute right-3 rounded-lg p-1.5 text-[#52696B] hover:bg-[#DFE8E7]/60 hover:text-[#101B1D]"
+                >
+                  <X size={16} />
+                </button>
+              )}
             </div>
-            <button
-              type="submit"
-              disabled={!certId.trim()}
-              className="px-6 py-4 bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-50 text-white font-semibold rounded-xl transition-all flex items-center gap-2 shrink-0"
+            <p className="text-xs text-[#52696B]">
+              Example format: <code className="font-mono font-semibold text-[#101B1D]">PROLX-8F3K2M9A</code> (case-insensitive, spaces trimmed automatically)
+            </p>
+          </div>
+
+          {error && (
+            <p role="alert" className="form-error">
+              {error}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={pending}
+            className="action w-full justify-center py-3.5 text-sm"
+          >
+            {pending ? (
+              <>
+                <Loader2 size={16} className="animate-spin" />
+                Verifying Certificate…
+              </>
+            ) : (
+              <>
+                Verify Certificate
+                <ArrowRight size={16} />
+              </>
+            )}
+          </button>
+        </form>
+      </div>
+
+      {/* Guidance & Distinction Cards */}
+      <div className="mx-auto grid max-w-4xl grid-cols-1 gap-5 md:grid-cols-2">
+        <div className="rounded-2xl border border-[#DFE8E7] bg-[#F5F8F8] p-6">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[#101B1D]">
+            <QrCode size={17} className="text-[#007068]" />
+            QR Code &amp; Document Lookup
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-[#52696B]">
+            Every official PROLX Academy or experience certificate carries a unique
+            identification code and verification QR link pointing directly to{" "}
+            <span className="font-mono text-[#101B1D]">/certificates/&lt;ID&gt;</span>.
+          </p>
+          <Link
+            href="/support"
+            className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#007068] hover:underline"
+          >
+            Need help with a credential? Contact Support →
+          </Link>
+        </div>
+
+        <div className="rounded-2xl border border-[#DFE8E7] bg-white p-6">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[#101B1D]">
+            <Building2 size={17} className="text-[#007068]" />
+            Looking for SECP Company Registration?
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-[#52696B]">
+            This lookup verifies individual PROLX-issued certificates. To verify{" "}
+            <strong>{brand.legal}</strong> corporate incorporation (CUIN {brand.cuin}), use
+            the official SECP registry.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-4">
+            <a
+              href={brand.registry}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs font-semibold text-[#007068] hover:underline"
             >
-              Verify
-              <ChevronRight size={16} />
-            </button>
-          </form>
-        </div>
-      </section>
-
-      {/* Info Section */}
-      <section className="max-w-5xl mx-auto px-6 py-20">
-        <div className="grid md:grid-cols-3 gap-6">
-          {[
-            {
-              icon: Award,
-              title: "Authentic Certificates",
-              desc: "All Prolx certificates are issued with unique, verifiable IDs ensuring authenticity and integrity.",
-              color: "teal",
-            },
-            {
-              icon: QrCode,
-              title: "Instant Verification",
-              desc: "Enter any Certificate ID and get instant details: holder name, issue date, status, and more.",
-              color: "blue",
-            },
-            {
-              icon: CheckCircle2,
-              title: "Trusted by Professionals",
-              desc: "Our certification system is used by staff, clients, and partners across multiple industries.",
-              color: "purple",
-            },
-          ].map(({ icon: Icon, title, desc, color }) => (
-            <div key={title} className="bg-white rounded-2xl border border-[#E2E8F0] p-6 hover:shadow-lg transition-shadow">
-              <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-4 ${
-                color === "teal" ? "bg-[#CCFBF1]" : color === "blue" ? "bg-blue-50" : "bg-purple-50"
-              }`}>
-                <Icon size={22} className={
-                  color === "teal" ? "text-[#0D9488]" : color === "blue" ? "text-blue-500" : "text-purple-500"
-                } />
-              </div>
-              <h3 className="font-bold text-[#0F172A] mb-2" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>
-                {title}
-              </h3>
-              <p className="text-sm text-[#64748B] leading-relaxed">{desc}</p>
-            </div>
-          ))}
-        </div>
-
-        {/* QR Code Info */}
-        <div className="mt-12 bg-[#0F172A] rounded-2xl p-8 flex flex-col md:flex-row items-center gap-8">
-          <div className="bg-white rounded-xl p-4 shrink-0">
-            <QrCode size={80} className="text-[#0D9488]" />
-            <p className="text-xs text-center text-[#64748B] mt-2 font-mono">Scan → prolx.digital/certificates</p>
-          </div>
-          <div>
-            <h3 className="text-xl font-bold text-white mb-2" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>
-              Have a QR Code?
-            </h3>
-            <p className="text-[#94A3B8] leading-relaxed mb-4">
-              Scan the Prolx verification QR code on any physical document or card to be directed to this page. Then enter your unique Certificate ID to see full details.
-            </p>
-            <p className="text-[#2DD4BF] text-sm font-mono">
-              Every certificate has a unique ID — your gateway to verified credentials.
-            </p>
+              Verify Company on SECP LEAP →
+            </a>
+            <Link
+              href="/corporate"
+              className="text-xs font-semibold text-[#101B1D] hover:underline"
+            >
+              Corporate Info
+            </Link>
           </div>
         </div>
-      </section>
-
-      <ProlxFooter />
+      </div>
     </div>
   );
 }

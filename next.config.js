@@ -1,18 +1,20 @@
 const withPWA = require("@ducanh2912/next-pwa").default({
   dest: "public",
-  cacheOnFrontEndNav: true,
-  aggressiveFrontEndNavCaching: true,
+  cacheOnFrontEndNav: false,
+  cacheStartUrl: false,
   reloadOnOnline: true,
   swcMinify: true,
   disable: process.env.NODE_ENV === "development",
   workboxOptions: {
     disableDevLogs: true,
+    runtimeCaching: [{urlPattern: /\/_next\/static\//, handler: "CacheFirst", options: {cacheName: "prolx-static-v2"}}],
   },
 });
 
 /** @type {import('next').NextConfig} */
 
 const nextConfig = {
+    ...(process.env.PROLX_NEXT_DIST_DIR ? { distDir: process.env.PROLX_NEXT_DIST_DIR } : {}),
     images: {
         remotePatterns: [
             {

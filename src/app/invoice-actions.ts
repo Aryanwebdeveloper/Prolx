@@ -2,24 +2,7 @@
 
 import { createClient } from "../../supabase/server";
 import { revalidatePath } from "next/cache";
-
-// ============================================================
-// AUTO-ID GENERATION
-// ============================================================
-
-export async function generateInvoiceId(): Promise<string> {
-  const supabase = await createClient();
-  const year = new Date().getFullYear();
-  const { count } = await supabase
-    .from("invoices")
-    .select("*", { count: "exact", head: true });
-  const next = ((count || 0) + 1).toString().padStart(4, "0");
-  return `INV-${year}-${next}`;
-}
-
-// ============================================================
-// INVOICE ACTIONS
-// ============================================================
+import { notifyAdminEvent } from "@/lib/email";
 
 export async function getInvoices(filter?: {
   status?: string;
@@ -85,67 +68,18 @@ export async function createInvoice(payload: {
     quantity: number;
     unit_price: number;
   }>;
-}) {
+}, workspace: "executive" | "finance" = "executive") {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { data: null, error: new Error("Not authenticated") };
-
-  const invoiceId = await generateInvoiceId();
-
-  // Calculate totals
-  const subtotal = payload.items.reduce(
-    (sum, item) => sum + item.quantity * item.unit_price,
-    0
-  );
-  const taxAmount = (subtotal * (payload.tax_rate || 0)) / 100;
-  const total = subtotal + taxAmount - (payload.discount || 0);
-
-  const { data: invoice, error: invoiceError } = await supabase
-    .from("invoices")
-    .insert({
-      id: invoiceId,
-      client_id: payload.client_id,
-      created_by: user.id,
-      due_date: payload.due_date,
-      issue_date: payload.issue_date || new Date().toISOString().split("T")[0],
-      subtotal,
-      tax_rate: payload.tax_rate || 0,
-      discount: payload.discount || 0,
-      total,
-      notes: payload.notes,
-      status: "draft",
-    })
-    .select()
-    .single();
-
-  if (invoiceError) return { data: null, error: invoiceError };
-
-  // Insert line items
-  if (payload.items.length > 0) {
-    const items = payload.items.map((item, i) => ({
-      invoice_id: invoiceId,
-      description: item.description,
-      quantity: item.quantity,
-      unit_price: item.unit_price,
-      total: item.quantity * item.unit_price,
-      display_order: i,
-    }));
-
-    const { error: itemsError } = await supabase
-      .from("invoice_items")
-      .insert(items);
-
-    if (itemsError) return { data: invoice, error: itemsError };
-  }
-
+  const { data, error } = await supabase.rpc("prolx_save_invoice", { p_workspace: workspace, p_id: null, p_changes: payload });
   revalidatePath("/dashboard");
-  return { data: invoice, error: null, invoiceId };
+  return { data: data?.invoice ?? null, error, invoiceId: data?.invoice?.id };
 }
 
 export async function updateInvoice(
   invoiceId: string,
   payload: {
     status?: "draft" | "sent" | "paid" | "overdue" | "cancelled";
+    before?: "draft" | "sent" | "paid" | "overdue" | "cancelled";
     due_date?: string;
     notes?: string;
     tax_rate?: number;
@@ -156,47 +90,47 @@ export async function updateInvoice(
       quantity: number;
       unit_price: number;
     }>;
-  }
+  },
+  workspace: "executive" | "finance" = "executive",
 ) {
   const supabase = await createClient();
 
-  const updateData: Record<string, unknown> = {};
-  if (payload.status !== undefined) updateData.status = payload.status;
-  if (payload.due_date !== undefined) updateData.due_date = payload.due_date;
-  if (payload.notes !== undefined) updateData.notes = payload.notes;
-  if (payload.tax_rate !== undefined) updateData.tax_rate = payload.tax_rate;
-  if (payload.discount !== undefined) updateData.discount = payload.discount;
-  if (payload.pdf_url !== undefined) updateData.pdf_url = payload.pdf_url;
+  const { data: result, error } = await supabase.rpc("prolx_save_invoice", { p_workspace: workspace, p_id: invoiceId, p_changes: payload });
+  const data = result?.invoice ?? null;
 
-  // Recalculate totals if items given
-  if (payload.items) {
-    await supabase.from("invoice_items").delete().eq("invoice_id", invoiceId);
-    const subtotal = payload.items.reduce(
-      (s, item) => s + item.quantity * item.unit_price,
-      0
-    );
-    const taxAmount = (subtotal * (Number(updateData.tax_rate) || 0)) / 100;
-    const total = subtotal + taxAmount - (Number(updateData.discount) || 0);
-    updateData.subtotal = subtotal;
-    updateData.total = total;
+  if (!error && data && result.newly_paid) {
+    try {
+      let clientName: string | null = null;
+      let clientEmail: string | null = null;
+      if (data.client_id) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("full_name, email")
+          .eq("id", data.client_id)
+          .maybeSingle();
+        clientName = profile?.full_name || null;
+        clientEmail = profile?.email || null;
+      }
 
-    const items = payload.items.map((item, i) => ({
-      invoice_id: invoiceId,
-      description: item.description,
-      quantity: item.quantity,
-      unit_price: item.unit_price,
-      total: item.quantity * item.unit_price,
-      display_order: i,
-    }));
-    await supabase.from("invoice_items").insert(items);
+      await notifyAdminEvent({
+        eventTitle: `Payment Confirmed — ${data.id}`,
+        categoryBadge: "Payment Confirmed",
+        intro: `Invoice ${data.id} has been marked as Paid in the PROLX portal.`,
+        fields: [
+          { label: "Invoice ID", value: data.id },
+          { label: "Client Name", value: clientName || "Client Profile" },
+          { label: "Client Email", value: clientEmail },
+          { label: "Total Amount", value: String(data.total ?? "") },
+          { label: "Due Date", value: data.due_date || null },
+          { label: "Status", value: "Paid" },
+        ],
+        replyTo: clientEmail || undefined,
+        adminDashboardPath: "/dashboard",
+      });
+    } catch (mailErr) {
+      console.error("[PROLX Email] invoice payment notification failure:", mailErr);
+    }
   }
-
-  const { data, error } = await supabase
-    .from("invoices")
-    .update(updateData)
-    .eq("id", invoiceId)
-    .select()
-    .single();
 
   revalidatePath("/dashboard");
   return { data, error };

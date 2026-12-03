@@ -1,0 +1,215 @@
+ProLx Digital Agency | AI project handoff | 2 December 2026
+
+Instructions for the receiving AI agent
+
+Use this document as the project baseline for ProLx Digital Agency. If you have access to persistent project memory, save the project name, baseline commit, principal workflows and verification status together. If your context lasts only for this conversation, use the handoff here and say so. When you acknowledge it, tell me what you retained and where.
+
+Before changing a feature, read its implementation in the current checkout. When new evidence changes a fact, update that fact and record the date, commit and environment. Two GET handlers below write to the database. Reading their source is sufficient for onboarding.
+
+1. Project overview and history
+
+ProLx combines a public agency website, a content management system (CMS), staff operations and a client portal in one Next.js application. Visitors can explore services, submit an inquiry, book a consultation and verify a certificate. Administrators manage content, accounts, billing, documents and attendance. Staff record their hours and completed work. Clients can view invoices, letters and certificates.
+
+Spectrum Marketers is a portfolio case study about a client project. Its descriptions of retail inventory and order management belong to that client project.
+
+Local checkout    D:\prolx\prolx
+Branch            main
+Baseline commit   7402cdb8cf70c8666e808fb9e8c9a1bcc830c3e6
+Inspection date   2 December 2026
+
+Local Git history
+
+• 24 March 2026 · 8661bd4 · Initial agency website and public pages, authentication, dashboard structure and legacy users schema.
+• 31 March 2026 · 538533d · Database-backed CMS, three role-specific dashboards, certificates, leads, bookings, case studies, invoices, letters, attendance, media and migrations 001–015.
+• 3 April 2026 · b1a0c18 · Expanded attendance and staff workflows. Migration 016 introduced saved work locations, task evidence and announcements.
+• 7 April 2026 · 7402cdb · Attendance tracking and sweep handler, location and announcement policies, tracking fields in migrations 017–019, PWA support, Android and iOS projects, and public website changes.
+• At inspection, package-lock.json had a local change and .env.resend.example was untracked. The example supplies configuration names. Application-level email delivery remains unverified.
+
+2. Page routes (24)
+
+Public website
+
+/                         The homepage introduces the agency, services, portfolio, process, testimonials, industries and technologies. It links to certificate verification and consultation booking. The portfolio preview reads from the database and hides when empty. The testimonial carousel uses sample quotes if the database returns no entries.
+/about                    Agency background and marketing content.
+/services                 The page lists 12 services: websites, custom web applications, mobile apps, UI/UX design, graphic design, branding, e-commerce, SaaS, SEO, digital marketing, cloud solutions and website maintenance. The public page and homepage service cards use content defined in code. The admin panel edits a separate services table.
+/pricing                  Displays active plans, features, a recommended plan, a USD/PKR toggle and a contact link. Migration 015 seeds Starter Website, Business Website, Premium Website and Enterprise Solution. The page reads prices from the database.
+/portfolio                Lists portfolio projects from the database and lets visitors filter by category.
+/portfolio/[slug]         Shows a project's case study, including background, challenges, strategy, design, development, technologies, screenshots, metrics and available live-site or repository links. A missing case study returns 404.
+/blog                     Lists published posts, highlights a featured post and supports category filtering.
+/blog/[slug]              Loads an article by slug, with its author, date, body and SEO/Open Graph metadata. A missing post returns 404. The detail query uses the slug alone, so publication visibility also depends on database policies.
+/team                     Lists active team members and supports filtering by department.
+/testimonials             Lists testimonials marked visible.
+/careers                  Lists open vacancies from the database. The application dialog collects a name, email, portfolio and message. Submission currently displays a confirmation in the browser.
+/contact                  Saves an inquiry with name, email, phone, service, budget and message. The page also includes a WhatsApp link and location map.
+/book-consultation        Offers a Discovery Call (30 minutes), Project Scoping (60 minutes) or Technical Review (45 minutes). Visitors choose a weekday in the next 14 calendar days and a predefined time slot, then submit their contact details, company, project brief, budget and timeline. The form writes a booking. External calendar availability and exclusive slot reservation remain unverified.
+/certificates             Accepts a certificate ID for public lookup.
+/certificates/[id]        Trims and uppercases the ID, then looks up the certificate. The result can show valid, inactive, expired or missing. Available details include recipient, issuer, issue date, expiry date and category.
+/faqs                     Public frequently asked questions.
+/support                  Collects ticket category, priority, subject and description. Submission currently changes the on-screen confirmation state. The knowledge-base links are placeholders.
+/privacy                  Public privacy policy.
+/terms                    Public terms of service.
+
+Authentication and dashboards
+
+/sign-up                  Registers a staff or client account with Supabase email/password authentication and creates a pending profile.
+/sign-in                  Authenticates the user, checks profile approval and redirects accepted users to the dashboard.
+/forgot-password          Requests a password recovery email through Supabase.
+/dashboard/reset-password Accepts and confirms a new password, then updates it through the recovery session.
+/dashboard                Selects the admin, staff or client dashboard using the session and profile. Each dashboard's tabs share this URL.
+
+3. HTTP route handlers (3)
+
+GET /auth/callback
+Reads code and an optional redirect_to from an authentication or recovery link. When a code is present, the handler calls Supabase to exchange it for a session. It redirects the browser to redirect_to or, by default, /dashboard.
+
+GET /api/cron/attendance-sweep
+Calls sweepOfflineAttendance to process today's open attendance records. It checks inactivity and time spent outside saved work locations. The usual JSON response contains success, message and result.count. When CRON_SECRET is configured, a mismatched secret query parameter returns 401. A thrown exception returns 500. The sweep uses the session-aware Supabase client with the anonymous key. Some row updates proceed without checking the returned error, so the count alone cannot confirm successful writes. The deployed schedule, effective permissions and resulting database changes still need verification.
+
+GET /api/seed-portfolio
+Writes a predefined Spectrum Marketers portfolio project by slug, then writes its case study by portfolio_id. Success returns JSON containing message and project_url. A database error returns 500. The two upserts run separately, so the project can remain if the case-study write fails. The handler contains no explicit admin check. Whether the seed has ever run in a deployed environment is unknown.
+
+Most other application operations use Next.js Server Actions. Use the source files and function names in section 6 when tracing them. Routes such as /api/login, /api/invoices and /api/attendance are absent from this checkout.
+
+4. Roles and business workflows
+
+Accounts and approval
+Supabase Auth manages identity. public.profiles stores the application role and approval status. Signup also writes to the legacy public.users table. Profiles can be pending, active or rejected. Password sign-in signs out pending and rejected users. The dashboard independently redirects unauthenticated and rejected users and displays a diagnostic when a profile is missing. Its entry check does not apply the same pending-account rule. The admin interface supports approval, rejection, role changes, account deletion and password resets. Effective access depends on the server checks and deployed row-level security (RLS) policies.
+
+Admin dashboard
+The 17 panels are Overview, Services, Portfolio, Team, Blog, Testimonials, Pricing, Contact Submissions, Consultation Bookings, Careers, Users, Certificates, Invoices, Letters, Attendance, Announcements and Settings. Overview queries the database for the numbers of profiles, inquiries, portfolio projects and blog posts. The visitor trend and lead-source percentages use fixed values.
+
+Content management
+Admins can create, edit and delete services, ordered portfolio projects, linked case studies, team profiles, blog posts, testimonials, pricing plans and vacancies. Each project can have one linked case study. Blog entries support Draft, Published and Scheduled states, a featured image, author, excerpt, category, tags and metadata. Automatic publication of scheduled entries remains unverified. Team members have an active flag, testimonials have a visibility flag, pricing plans have active and recommended flags, and vacancies can be Open, Closed or Paused. Site Settings stores the site name, SEO description, contact information, address and social links as key/value pairs. Check each public page to see which settings it reads.
+
+Inquiries and consultations
+submitContact creates a New row in contacts. An admin can mark it Read or Replied, or delete it. submitConsultation creates a Scheduled row in consultations. An admin can mark it Completed or Cancelled, or delete it. These statuses track internal records. Email replies, meeting invitations and external calendar events require separate delivery evidence.
+
+Certificates
+An admin issues a certificate linked to a recipient profile. Its ID begins with PROLX- followed by eight uppercase letters or digits. The record includes title, description, recipient, email, issuer, category, issue date and optional expiry. A successful insert triggers an attempt to write an activity log. Staff and clients can view their certificates. Public verification derives the displayed result from the stored status and expiry date. The public page explains QR verification. In-app camera scanning and certificate PDF issuance remain unverified.
+
+Invoices
+An admin selects the client and enters issue and due dates, notes and ordered line items. Each line total is quantity × unit_price. The invoice total is the subtotal plus percentage tax minus a flat discount. Statuses are draft, sent, paid, overdue and cancelled. The statistics sum paid invoices for revenue and sent plus overdue invoices for the outstanding balance. Clients can inspect invoice details and balances and download PDFs. IDs use INV-YYYY-NNNN, with the sequence derived from the row count. The header and items are written separately. Concurrent creation and recovery from a partial write need verification.
+
+Company letters
+An admin selects a recipient and template, completes the structured fields and saves a draft or sent letter. The 12 templates cover offer letters, internship offers, paid internship offers, appointments, experience, termination, promotion, warnings, nondisclosure agreements, relieving letters, salary certificates and custom letters. Separate generators produce a PDF and an editable DOCX using a branded stamp. IDs use LTR-YYYY-NNNN and a count-based sequence. Clients can search My Documents and download either format. The client panel calls getLetters() and relies on database RLS for recipient visibility.
+
+Staff and client dashboards
+Staff have three tabs: Attendance, My Certificates and My Profile. They can manage their avatar and profile details, record the day's task, check in and out, resume after a break and view hours and monthly history. An attendance record can include coordinates, a location label, task completion and photo or task evidence. Staff can save named work locations. Admins can unlock them. Clients have four tabs: My Invoices, My Documents, My Certificates and My Profile.
+
+Attendance
+One row per staff member and date holds that day's sessions. The default expected check-in is 09:00. The first check-in determines present or late status. The date key uses a UTC ISO date, while lateness uses the server's local time. The two calculations can disagree around midnight. Admins can filter records by month, staff member and status, add or edit entries, delete entries and view summaries. Settings hold the expected start time and holidays. The admin absence action fills missing attendance for active staff across the previous seven days, excluding weekends and configured holidays.
+
+Location tracking
+While a session is open, the staff panel requests browser geolocation every 60 seconds. The heartbeat compares the coordinates with the radii of active saved locations. Five continuous minutes outside the allowed areas can trigger automatic checkout. After ten minutes of inactivity, the sweep closes a session at the last activity time. Movement history retains up to 100 recent entries. The staff panel subscribes to attendance changes through Supabase Realtime. Native background GPS, durable offline synchronization and the deployed cron schedule remain unverified.
+
+Announcements and tasks
+Admins set the title, body, type, priority, active status, optional scheduled date and audience. An entry can target all staff or selected staff IDs. Staff see entries in the attendance panel, and opening one can create a read receipt. The implementation stores a scheduled date. Timed delivery by a background worker remains unverified.
+
+Media and downloads
+CMS images and avatars use shared upload and crop controls and server-side Cloudinary upload and delete actions. The relevant record stores the secure URL. Attendance evidence uses the attendance_proofs bucket in Supabase Storage. The browser generates invoice and letter downloads from the document data.
+
+5. Database and source map
+
+The 20 SQL files in supabase/migrations consist of initial-setup.sql and migrations 001 through 019. Their CREATE TABLE statements declare 22 application tables.
+
+Identity and audit       users (legacy), profiles, activity_logs
+Verification             certificates
+Public content           services, portfolio_projects, case_studies, team_members, blog_posts, testimonials, pricing_plans, career_jobs
+Leads and configuration  contacts, consultations, site_settings
+Billing and documents    invoices, invoice_items, company_letters
+Staff operations         attendance, staff_locations, staff_announcements, staff_announcement_reads
+
+Profiles link to authentication identities. Certificates link to recipients. Case studies link to portfolio projects. Invoices link to clients and line items. Letters link to recipients and creators. Attendance and locations link to staff. Each read receipt pairs an announcement with a user. site_settings stores attendance preferences under attendance_config. Supabase manages auth.users and storage.buckets.
+
+Migration history
+
+initial-setup.sql   Legacy users schema.
+001–004             Profiles, certificates, activity logs, CMS schema, signup trigger and media buckets.
+005–007             Consultations and changes to RLS for inquiries and consultations.
+008                 ERP tables, policies and document storage buckets.
+009–011             Portfolio fields and links, and a unique case study per project.
+012                 Additional letter types.
+013–014             Attendance evidence and multiple daily sessions.
+015                 Pricing plan seed data.
+016                 Staff locations, tasks and announcements.
+017–018             Location and announcement policies.
+019                 Attendance tracking fields.
+
+These files establish what the repository defines. The applied migration history in a hosted database remains unverified.
+
+Where to read the code
+
+src/app                         Page components, HTTP route handlers and Server Actions.
+src/components/admin            Administrative dashboard and management panels.
+src/components/staff            Staff dashboard, attendance, locations and announcements.
+src/components/client           Client dashboard, invoice detail and document downloads.
+src/components/home             Homepage sections.
+src/components/ui               Shared interface controls.
+src/types/erp.ts                Invoice types, letter templates and attendance data structures.
+src/lib/certificates.ts         Certificate IDs, verification URLs and status helpers.
+src/lib/pdf-utils.ts            Invoice and letter PDF generation.
+src/lib/docx-utils.ts           Letter DOCX generation.
+supabase/client.ts              Browser Supabase client.
+supabase/server.ts              Session-aware server Supabase client.
+proxy.ts, src/proxy.ts and supabase/middleware.ts
+                                Session handling has multiple definitions. The helper used by the root proxy contains a redirect from an authenticated homepage request back to the same URL. The active runtime configuration and resulting redirect behavior remain unverified.
+
+6. Server Action index (105 async exports across 16 files)
+
+Each line gives the source file and its exact exported function names. The total includes ID generators and statistics helpers as well as reads and writes.
+
+src/app/actions.ts — signUpAction, signInAction, forgotPasswordAction, resetPasswordAction, signOutAction, getGlobalStats
+
+src/app/attendance-actions.ts — getAttendanceSettings, updateAttendanceSettings, getTodayAttendance, checkIn, checkOut, syncHeartbeat, sweepOfflineAttendance, autoManageAbsences, getMyAttendance, getAllAttendance, upsertAttendance, deleteAttendance, getAttendanceSummary, getTodayAllAttendance, getMyLocations, saveStaffLocation, unlockStaffLocation, deleteStaffLocation, getAnnouncements, createAnnouncement, updateAnnouncement, deleteAnnouncement, markAnnouncementRead
+
+src/app/blog-actions.ts — getBlogPosts, getBlogPost, createBlogPost, updateBlogPost, deleteBlogPost
+
+src/app/book-consultation/actions.ts — submitConsultation, getConsultations, updateConsultationStatus, deleteConsultation
+
+src/app/careers-actions.ts — getCareerJobs, createCareerJob, updateCareerJob, deleteCareerJob
+
+src/app/certificate-actions.ts — getUserProfile, getAllProfiles, updateProfileStatus, updateProfileRole, updateProfile, deleteProfile, adminResetUserPassword, getAllCertificates, getUserCertificates, getCertificateById, createCertificate, updateCertificate, deleteCertificate, verifyCertificate, getDashboardStats, getActivityLogs
+
+src/app/contact-actions.ts — submitContact, getContacts, updateContactStatus, deleteContact
+
+src/app/image-actions.ts — uploadImage, deleteImage, updateProfileAvatar
+
+src/app/invoice-actions.ts — generateInvoiceId, getInvoices, getClientInvoices, getInvoiceById, createInvoice, updateInvoice, deleteInvoice, getInvoiceStats
+
+src/app/letter-actions.ts — generateLetterId, getLetters, getLetterById, createLetter, updateLetter, deleteLetter, getLetterStats
+
+src/app/portfolio-actions.ts — getPortfolioProjects, createPortfolioProject, updatePortfolioProject, deletePortfolioProject, getCaseStudyByProjectId, getCaseStudyBySlug, upsertCaseStudy
+
+src/app/pricing-actions.ts — getPricingPlans, createPricingPlan, updatePricingPlan, deletePricingPlan
+
+src/app/services-actions.ts — getServices, createService, updateService, deleteService
+
+src/app/settings-actions.ts — getSiteSettings, updateSiteSettings
+
+src/app/team-actions.ts — getTeamMembers, createTeamMember, updateTeamMember, deleteTeamMember
+
+src/app/testimonials-actions.ts — getTestimonials, createTestimonial, updateTestimonial, deleteTestimonial
+
+7. Runtime, integrations and verification
+
+Technology
+Next.js 16.0.10 App Router, React 19.2.3, TypeScript, Tailwind CSS 3, Radix UI and Lucide. Supabase provides SSR session support, Auth, PostgreSQL and Storage. Cloudinary handles CMS media. jsPDF and AutoTable generate PDFs, docx generates Word files, and Capacitor 8 supplies the native projects. The root layout sets English as the page language and forces the light theme.
+
+Web, PWA and native projects
+Web commands are npm run dev, npm run build and npm run start. Mobile-related commands are npm run cap:sync, npm run cap:open:android, npm run cap:open:ios and npm run pwa:build. The repository includes public/manifest.json, install icons, an install prompt and next-pwa configuration. Capacitor uses application ID com.prolx.agency and webDir out. The native projects live under android/ and ios/. The Next.js configuration contains no static export setting. Packaging and hosting the server-backed application for a physical device still need verification.
+
+Configuration
+The code references NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, CRON_SECRET, NEXT_PUBLIC_TEMPO and NODE_ENV. Store configuration names only in project memory. The root metadata uses prolx.cloud and the certificate URL helper uses prolx.digital as its server fallback. Confirm the canonical host against the deployment.
+
+Incomplete integrations
+The support form and careers application display local confirmations. The footer newsletter has an email field and a button. The source review found no submission storage or delivery path for these three flows. Stripe is a dependency and Resend has an example configuration file. The review found no implemented payment checkout, Stripe webhook or application-level Resend sender. Password recovery uses Supabase Auth.
+
+Access-control findings from source review
+Migration 007 disables RLS on contacts and consultations. The account deletion and administrative password-reset actions call a service-role client without checking the caller's admin role inside those functions. Other items for review are the signup trigger's use of role metadata, pending-account access at the dashboard entry point, and public visibility of the attendance evidence bucket. These findings describe the checkout. Deployed access and any real-world impact remain unverified.
+
+Verification record
+On 2 December 2026, the installed TypeScript compiler returned exit code 0 for this command:
+
+node node_modules/typescript/bin/tsc --noEmit --incremental false --pretty false
+
+package.json defines no test or lint script. The Android project contains example tests. The baseline review did not exercise a production build, authenticated browser workflows, hosted database policies, email delivery, payments, scheduled jobs or installation and tracking on a physical device. When reporting future progress, record what was tested, in which environment and on what date.

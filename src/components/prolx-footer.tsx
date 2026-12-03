@@ -1,171 +1,142 @@
+import { Suspense } from "react";
 import Link from "next/link";
-import Image from "next/image";
-import {
-  Twitter,
-  Linkedin,
-  Github,
-  Instagram,
-  Facebook,
-  Mail,
-  Phone,
-  MapPin,
-} from "lucide-react";
+import { ArrowUpRight, ShieldCheck } from "lucide-react";
+import FooterContact from "./footer-contact";
+import { CurrencySelector } from "./currency-context";
+import { brand } from "@/lib/brand";
+
+const footerGroups = [
+  {
+    title: "Solutions",
+    links: [
+      ["All Solutions", "/services"],
+      ["Custom Business Software", "/services/custom-business-software"],
+      ["SaaS Development", "/services/saas-development"],
+      ["Web & Mobile Apps", "/services/web-applications"],
+      ["AI & Business Automation", "/services/ai-and-business-automation"],
+      ["Pricing & Packages", "/pricing"],
+    ],
+  },
+  {
+    title: "Company",
+    links: [
+      ["About PROLX", "/about"],
+      ["Leadership & Team", "/team"],
+      ["Corporate Information", "/corporate"],
+      ["Our Work", "/portfolio"],
+      ["Insights", "/blog"],
+      ["Careers", "/careers"],
+      ["PROLX Academy", "/academy"],
+    ],
+  },
+  {
+    title: "Portals & Support",
+    links: [
+      ["Client Portal", "/sign-in"],
+      ["Staff Portal", "/sign-in"],
+      ["Certificate Verification", "/certificates"],
+      ["Book Free Consultation", "/book-consultation"],
+      ["Support Center", "/support"],
+      ["FAQs", "/faqs"],
+      ["Contact Us", "/contact"],
+    ],
+  },
+];
 
 export default function ProlxFooter() {
-  const currentYear = new Date().getFullYear();
-
   return (
-    <footer className="bg-[#0F172A] text-white">
-      <div className="container mx-auto px-4 pt-16 pb-8">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 mb-12">
-          {/* Brand */}
-          <div className="lg:col-span-1">
-            <Link href="/" className="flex items-center gap-2 mb-4">
-              <Image src="/ProLx_withoutBackground.png" alt="Prolx Logo" width={160} height={50} className="w-auto h-8" />
+    <footer className="border-t border-[#DFE8E7] bg-[#F5F8F8] pt-10 pb-6 text-[#101B1D]">
+      <div className="wrap">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
+          {/* Brand & Legal Summary */}
+          <div className="lg:col-span-5">
+            <Link href="/" className="inline-block">
+              <img
+                src="/brand/prolx.png"
+                width={142}
+                height={32}
+                alt="PROLX LTD"
+                className="h-auto w-[138px]"
+              />
             </Link>
-            <p className="text-[#94A3B8] text-sm leading-relaxed mb-6">
-              Premium digital agency building exceptional web experiences, mobile
-              apps, and digital products that grow businesses worldwide.
+            <p className="mt-3 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#007068]">
+              {brand.signature}
             </p>
-            <div className="flex gap-3">
-              {[
-                { Icon: Twitter, href: "#" },
-                { Icon: Linkedin, href: "#" },
-                { Icon: Github, href: "#" },
-                { Icon: Instagram, href: "#" },
-                { Icon: Facebook, href: "#" },
-              ].map(({ Icon, href }, i) => (
-                <a
-                  key={i}
-                  href={href}
-                  className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center hover:bg-[#0D9488] transition-colors"
-                >
-                  <Icon size={16} />
-                </a>
-              ))}
-            </div>
+            <p className="mt-3 max-w-md text-sm leading-relaxed text-[#52696B]">
+              {brand.legal} is a Pakistan-based software and technology company building scalable
+              web platforms, SaaS products, and tailored business systems.
+            </p>
+
+            <Suspense fallback={<p className="mt-4 text-sm text-[#52696B]">{brand.address}</p>}>
+              <FooterContact />
+            </Suspense>
           </div>
 
-          {/* Quick Links */}
-          <div>
-            <h4
-              className="font-semibold text-white mb-4"
-              style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}
-            >
-              Quick Links
-            </h4>
-            <ul className="space-y-2.5">
-              {[
-                { label: "Home", href: "/" },
-                { label: "About Us", href: "/about" },
-                { label: "Portfolio", href: "/portfolio" },
-                { label: "Blog", href: "/blog" },
-                { label: "Careers", href: "/careers" },
-                { label: "Testimonials", href: "/testimonials" },
-                { label: "FAQs", href: "/faqs" },
-                { label: "Support", href: "/support" },
-                { label: "Sign In", href: "/sign-in" },
-                { label: "Staff", href: "/sign-in" },
-                { label: "Clients", href: "/sign-in" },
-              ].map(({ label, href }) => (
-                <li key={label}>
-                  <Link
-                    href={href}
-                    className="text-[#94A3B8] hover:text-[#2DD4BF] text-sm transition-colors"
-                  >
-                    {label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Services */}
-          <div>
-            <h4
-              className="font-semibold text-white mb-4"
-              style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}
-            >
-              Services
-            </h4>
-            <ul className="space-y-2.5">
-              {[
-                "Website Development",
-                "Mobile App Development",
-                "UI/UX Design",
-                "E-commerce Development",
-                "SEO Optimization",
-                "Digital Marketing",
-              ].map((s) => (
-                <li key={s}>
-                  <Link
-                    href="/services"
-                    className="text-[#94A3B8] hover:text-[#2DD4BF] text-sm transition-colors"
-                  >
-                    {s}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Contact */}
-          <div>
-            <h4
-              className="font-semibold text-white mb-4"
-              style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}
-            >
-              Contact Info
-            </h4>
-            <ul className="space-y-3">
-              <li className="flex items-start gap-3 text-sm text-[#94A3B8]">
-                <Mail size={16} className="text-[#2DD4BF] mt-0.5 shrink-0" />
-                hello@prolx.digital
-              </li>
-              <li className="flex items-start gap-3 text-sm text-[#94A3B8]">
-                <Phone size={16} className="text-[#2DD4BF] mt-0.5 shrink-0" />
-                03300356046
-              </li>
-              <li className="flex items-start gap-3 text-sm text-[#94A3B8]">
-                <MapPin size={16} className="text-[#2DD4BF] mt-0.5 shrink-0" />
-                Havelian Main Bazar, Abbottabad, Pakistan
-              </li>
-            </ul>
-
-            {/* Newsletter */}
-            <div className="mt-6">
-              <p className="text-sm text-white font-medium mb-2">
-                Subscribe to Newsletter
-              </p>
-              <div className="flex gap-2">
-                <input
-                  type="email"
-                  placeholder="Your email"
-                  className="flex-1 bg-white/10 border border-white/20 rounded-lg px-3 py-2 text-sm text-white placeholder-[#64748B] focus:outline-none focus:border-[#0D9488]"
-                />
-                <button className="px-3 py-2 bg-[#0D9488] hover:bg-[#0F766E] rounded-lg text-sm font-medium transition-colors">
-                  Go
-                </button>
-              </div>
-            </div>
+          {/* Navigation Columns */}
+          <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:col-span-7">
+            {footerGroups.map((group) => (
+              <section key={group.title}>
+                <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#101B1D]">
+                  {group.title}
+                </h2>
+                <ul className="mt-3.5 space-y-2">
+                  {group.links.map(([label, href]) => (
+                    <li key={label}>
+                      <Link
+                        href={href}
+                        className="text-sm text-[#52696B] hover:text-[#007068] transition-colors"
+                      >
+                        {label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
           </div>
         </div>
 
-        <div className="border-t border-white/10 pt-8 flex flex-col md:flex-row items-center justify-between gap-4">
-          <p className="text-[#64748B] text-sm">
-            © {currentYear} Prolx Digital Agency. All rights reserved.
-          </p>
-          <div className="flex gap-6">
-            <Link
-              href="/privacy"
-              className="text-[#64748B] hover:text-[#2DD4BF] text-sm transition-colors"
+        {/* Corporate Incorporation Disclosure Strip */}
+        <div className="mt-10 flex flex-col gap-4 rounded-2xl border border-[#DFE8E7] bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#52696B]">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#101B1D]">
+              <ShieldCheck size={15} className="text-[#007068]" />
+              {brand.legal}
+            </span>
+            <span>CUIN: {brand.cuin}</span>
+            <span>Incorporated: {brand.incorporationDate}</span>
+            <span>{brand.registrationAuthority} · {brand.legalFramework}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <CurrencySelector compact />
+            <a
+              href={brand.registry}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#007068] hover:underline"
             >
+              Verify on SECP LEAP
+              <ArrowUpRight size={13} />
+            </a>
+          </div>
+        </div>
+
+        {/* Bottom Copyright Bar */}
+        <div className="mt-7 flex flex-col gap-3 border-t border-[#DFE8E7] pt-6 text-xs text-[#52696B] sm:flex-row sm:items-center sm:justify-between">
+          <small className="text-xs">
+            © {new Date().getFullYear()} {brand.legal}. All rights reserved.
+          </small>
+          <div className="flex flex-wrap items-center gap-5">
+            <Link href="/corporate" className="hover:text-[#007068]">
+              Corporate Information
+            </Link>
+            <Link href="/certificates" className="hover:text-[#007068]">
+              Certificate Verification
+            </Link>
+            <Link href="/privacy" className="hover:text-[#007068]">
               Privacy Policy
             </Link>
-            <Link
-              href="/terms"
-              className="text-[#64748B] hover:text-[#2DD4BF] text-sm transition-colors"
-            >
+            <Link href="/terms" className="hover:text-[#007068]">
               Terms of Service
             </Link>
           </div>

@@ -24,15 +24,9 @@ export const updateSession = async (request: NextRequest) => {
             }));
           },
           setAll(cookiesToSet) {
-            cookiesToSet.forEach(({ name, value, options }) => {
-              request.cookies.set(name, value);
-              response = NextResponse.next({
-                request: {
-                  headers: request.headers,
-                },
-              });
-              response.cookies.set(name, value, options);
-            });
+            for (const { name, value } of cookiesToSet) request.cookies.set(name, value);
+            response = NextResponse.next({ request });
+            for (const { name, value, options } of cookiesToSet) response.cookies.set(name, value, options);
           },
         },
       }
@@ -43,13 +37,12 @@ export const updateSession = async (request: NextRequest) => {
     const { data: { user }, error } = await supabase.auth.getUser();
 
     // protected routes
-    if (request.nextUrl.pathname.startsWith("/dashboard") && error) {
-      return NextResponse.redirect(new URL("/sign-in", request.url));
+    if (request.nextUrl.pathname.startsWith("/dashboard") && (!user || error)) {
+      const redirect = NextResponse.redirect(new URL("/sign-in", request.url));
+      for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie);
+      return redirect;
     }
 
-    if (request.nextUrl.pathname === "/" && !error) {
-      return NextResponse.redirect(new URL("/", request.url));
-    }
 
     return response;
   } catch (e) {

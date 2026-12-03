@@ -1,14 +1,24 @@
-import { getPricingPlans } from "@/app/pricing-actions";
-import PricingClient from "./pricing-client";
-import { Metadata } from "next";
+import { getPricingPlans } from "../pricing-actions";
+import { PublicPage } from "@/components/brand-layout";
+import PricingExplorer from "@/components/pricing-explorer";
+import { pageMeta } from "@/lib/brand";
 
-export const metadata: Metadata = {
-  title: "Pricing & Plans | Prolx Digital Agency",
-  description: "Transparent pricing for website development, custom apps, and digital solutions.",
-};
+export const metadata = pageMeta(
+  "/pricing",
+  "Pricing and Proposals",
+  "Compare published PROLX packages in PKR, USD, EUR, or GBP and request a proposal for custom software or SaaS."
+);
 
-export default async function PricingPage() {
-  const { data: plans } = await getPricingPlans(true); // true = activeOnly
+export default async function Pricing() {
+  const { data } = await getPricingPlans(true);
 
-  return <PricingClient plans={plans || []} />;
+  return (
+    <PublicPage
+      section="Pricing"
+      title="Transparent scope. Flexible proposals."
+      intro="Compare our published website packages across supported regional currencies. Custom software, SaaS platforms, and enterprise systems are quoted based on your exact requirements."
+    >
+      <PricingExplorer plans={data || []} />
+    </PublicPage>
+  );
 }

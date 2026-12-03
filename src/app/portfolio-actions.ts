@@ -5,7 +5,11 @@ import { revalidatePath } from "next/cache";
 
 export async function getPortfolioProjects() {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("portfolio_projects").select("*, case_studies(*)").order("display_order", { ascending: true });
+  const { data, error } = await supabase
+    .from("portfolio_projects")
+    .select("*, case_studies(*)")
+    .order("display_order", { ascending: true })
+    .order("created_at", { ascending: true });
   return { data, error };
 }
 
@@ -18,6 +22,8 @@ export async function createPortfolioProject(payload: any) {
   const { data, error } = await supabase.from("portfolio_projects").insert(payload).select().single();
   revalidatePath("/dashboard");
   revalidatePath("/portfolio");
+  revalidatePath("/");
+  revalidatePath("/sitemap.xml");
   return { data, error };
 }
 
@@ -29,6 +35,8 @@ export async function updatePortfolioProject(id: string, payload: any) {
   const { data, error } = await supabase.from("portfolio_projects").update(payload).eq("id", id).select().single();
   revalidatePath("/dashboard");
   revalidatePath("/portfolio");
+  revalidatePath("/");
+  revalidatePath("/sitemap.xml");
   if (payload.slug) revalidatePath(`/portfolio/${payload.slug}`);
   return { data, error };
 }
@@ -38,6 +46,8 @@ export async function deletePortfolioProject(id: string) {
   const { error } = await supabase.from("portfolio_projects").delete().eq("id", id);
   revalidatePath("/dashboard");
   revalidatePath("/portfolio");
+  revalidatePath("/");
+  revalidatePath("/sitemap.xml");
   return { error };
 }
 
@@ -60,6 +70,8 @@ export async function upsertCaseStudy(payload: any) {
   
   // Revalidate both listing and detail pages
   revalidatePath("/portfolio");
+  revalidatePath("/");
+  revalidatePath("/sitemap.xml");
   if (payload.slug) revalidatePath(`/portfolio/${payload.slug}`);
   
   return { data, error };

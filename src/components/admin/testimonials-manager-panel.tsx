@@ -88,21 +88,21 @@ export default function TestimonialsManagerPanel() {
           </h3>
           <div className="grid md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">Client Name</label>
-              <input type="text" value={form.client_name} onChange={e => setForm({...form, client_name: e.target.value})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm focus:outline-none focus:border-[#0D9488]" />
+              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">Client Name / Initials</label>
+              <input type="text" placeholder="e.g. Approved Name or A. R." value={form.client_name} onChange={e => setForm({...form, client_name: e.target.value})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm focus:outline-none focus:border-[#0D9488]" />
             </div>
             <div>
-              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">Company</label>
-              <input type="text" value={form.company} onChange={e => setForm({...form, company: e.target.value})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm focus:outline-none focus:border-[#0D9488]" />
+              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">Country / Organization</label>
+              <input type="text" placeholder="e.g. Pakistan 🇵🇰 or UAE 🇦🇪 · Company" value={form.company} onChange={e => setForm({...form, company: e.target.value})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm focus:outline-none focus:border-[#0D9488]" />
             </div>
             <div>
-              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">Role</label>
-              <input type="text" value={form.role} onChange={e => setForm({...form, role: e.target.value})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm focus:outline-none focus:border-[#0D9488]" />
+              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">Project / Service Category</label>
+              <input type="text" placeholder="e.g. SaaS Platform, E-Commerce" value={form.role} onChange={e => setForm({...form, role: e.target.value})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm focus:outline-none focus:border-[#0D9488]" />
             </div>
             <div>
               <label className="block text-sm font-medium text-[#0F172A] mb-1.5">Rating (1-5)</label>
               <select value={form.rating} onChange={e => setForm({...form, rating: parseInt(e.target.value)})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm text-[#64748B]">
-                <option value={5}>5 Starts</option>
+                <option value={5}>5 Stars</option>
                 <option value={4}>4 Stars</option>
                 <option value={3}>3 Stars</option>
                 <option value={2}>2 Stars</option>
@@ -110,8 +110,8 @@ export default function TestimonialsManagerPanel() {
               </select>
             </div>
             <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">Quote</label>
-              <textarea rows={3} value={form.quote} onChange={e => setForm({...form, quote: e.target.value})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm focus:outline-none focus:border-[#0D9488] resize-none" />
+              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">Quote (Approved Client Feedback, 15–25 words recommended)</label>
+              <textarea rows={3} placeholder="Concise, genuine feedback describing outcomes and experience..." value={form.quote} onChange={e => setForm({...form, quote: e.target.value})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm focus:outline-none focus:border-[#0D9488] resize-none" />
             </div>
             <div className="md:col-span-2 space-y-1.5">
               <label className="block text-sm font-medium text-[#0F172A]">Client Photo</label>
@@ -172,9 +172,16 @@ export default function TestimonialsManagerPanel() {
                     <td className="py-3 px-4 text-[#0F172A] font-medium">{item.client_name}</td>
                     <td className="py-3 px-4 text-[#64748B]">{item.company}</td>
                     <td className="py-3 px-4 text-[#64748B]">
-                      {"★".repeat(item.rating) + "☆".repeat(5-item.rating)}
+                      {(() => {
+                        const stars = Math.max(0, Math.min(5, Math.round(Number(item.rating ?? 5))));
+                        return "★".repeat(stars) + "☆".repeat(5 - stars);
+                      })()}
                     </td>
-                    <td className="py-3 px-4 text-[#64748B]">{item.is_visible ? "Yes" : "No"}</td>
+                    <td className="py-3 px-4 text-[#64748B]">
+                      <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${item.is_visible ? "bg-[#F0FDFA] text-[#0D9488]" : "bg-[#F1F5F9] text-[#64748B]"}`}>
+                        {item.is_visible ? "Published" : "Draft (Hidden)"}
+                      </span>
+                    </td>
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <button onClick={() => handleEdit(item)} className="p-1.5 rounded-lg hover:bg-[#F0FDFA] text-[#0D9488] transition-colors"><Edit size={14} /></button>

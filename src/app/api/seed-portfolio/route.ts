@@ -3,6 +3,20 @@ import { NextResponse } from "next/server";
 
 export async function GET() {
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role, status")
+    .eq("id", user.id)
+    .single();
+  if (profile?.role !== "admin" || profile?.status !== "active") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   // Use the name from the user's description
   const projectName = "Spectrum Marketers";

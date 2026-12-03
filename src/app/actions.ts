@@ -1,15 +1,16 @@
 "use server";
 
 import { encodedRedirect } from "@/utils/utils";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "../../supabase/server";
+import { notifyAdminAndCustomer } from "@/lib/email";
 
 export const signUpAction = async (formData: FormData) => {
   const email = formData.get("email")?.toString();
   const password = formData.get("password")?.toString();
   const fullName = formData.get("full_name")?.toString() || '';
-  const role = formData.get("role")?.toString() || 'client';
+  const role = formData.get("role") === "staff" ? "staff" : "client";
   const supabase = await createClient();
   const origin = (await headers()).get("origin");
 
@@ -34,8 +35,6 @@ export const signUpAction = async (formData: FormData) => {
     },
   });
 
-  console.log("After signUp", error);
-
   if (error) {
     console.error(error.code + " " + error.message);
     return encodedRedirect("error", "/sign-up", error.message);
@@ -43,37 +42,25 @@ export const signUpAction = async (formData: FormData) => {
 
   if (user) {
     try {
-      // Insert into legacy users table (if exists)
-      await supabase
-        .from('users')
-        .insert({
-          id: user.id,
-          name: fullName,
-          full_name: fullName,
-          email: email,
-          user_id: user.id,
-          token_identifier: user.id,
-          created_at: new Date().toISOString()
-        });
-
-      // Insert into profiles table (new system)
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .upsert({
-          id: user.id,
-          full_name: fullName,
-          email: email,
-          role: role === 'staff' ? 'staff' : 'client',
-          status: 'pending',
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        });
-
-      if (profileError) {
-        console.error('Error creating profile:', profileError);
-      }
-    } catch (err) {
-      console.error('Error in user profile creation:', err);
+      await notifyAdminAndCustomer({
+        eventTitle: "New User Registration (Pending Approval)",
+        categoryBadge: "User Registration",
+        customerName: fullName || email,
+        customerEmail: email,
+        referenceId: user.id,
+        fields: [
+          { label: "Account Role", value: role === "staff" ? "Staff" : "Client" },
+          { label: "Portal Status", value: "Pending Admin Approval" },
+          { label: "User ID", value: user.id },
+        ],
+        adminDashboardPath: "/dashboard",
+        customerAckSubject: "PROLX Account Created — Pending Approval",
+        customerAckIntro: `Hello ${fullName || email}, your PROLX Client Portal account has been created and queued for administrative review.`,
+        customerAckNextSteps:
+          "Once an administrator approves your account status in the PROLX dashboard, you can sign in at prolx.cloud/sign-in. Need urgent access? Reply to hello@prolx.cloud.",
+      });
+    } catch (mailErr) {
+      console.error("[PROLX Email] signUpAction dispatch failure:", mailErr);
     }
   }
 
@@ -107,13 +94,17 @@ export const signInAction = async (formData: FormData) => {
       .single();
 
     if (profile) {
-      if (profile.status === 'pending') {
+      if (profile.status === 'pending' || profile.status === 'invited') {
         await supabase.auth.signOut();
         return encodedRedirect("error", "/sign-in", "Your account is pending admin approval. Please wait for activation.");
       }
-      if (profile.status === 'rejected') {
+      if (profile.status === 'suspended') {
         await supabase.auth.signOut();
-        return encodedRedirect("error", "/sign-in", "Your account has been rejected. Please contact support.");
+        return encodedRedirect("error", "/sign-in", "Your account has been suspended. Please contact administration.");
+      }
+      if (profile.status === 'rejected' || profile.status === 'archived') {
+        await supabase.auth.signOut();
+        return encodedRedirect("error", "/sign-in", "Your account access is inactive. Please contact support.");
       }
     }
   }
@@ -126,7 +117,6 @@ export const forgotPasswordAction = async (formData: FormData) => {
   const email = formData.get("email")?.toString();
   const supabase = await createClient();
   const origin = (await headers()).get("origin");
-  const callbackUrl = formData.get("callbackUrl")?.toString();
 
   if (!email) {
     return encodedRedirect("error", "/forgot-password", "Email is required");
@@ -143,10 +133,6 @@ export const forgotPasswordAction = async (formData: FormData) => {
       "/forgot-password",
       "Could not reset password",
     );
-  }
-
-  if (callbackUrl) {
-    return redirect(callbackUrl);
   }
 
   return encodedRedirect(
@@ -196,17 +182,22 @@ export const resetPasswordAction = async (formData: FormData) => {
 export const signOutAction = async () => {
   const supabase = await createClient();
   await supabase.auth.signOut();
+  try {
+    (await cookies()).delete("prolx_last_workspace");
+  } catch { }
   return redirect("/sign-in");
 };
 
 export async function getGlobalStats() {
   const supabase = await createClient();
+  const { data: admin } = await supabase.rpc("is_admin");
+  if (!admin) return null;
   
   const [
-    { count: usersCount },
-    { count: contactsCount },
-    { count: portfolioCount },
-    { count: blogCount }
+    { count: usersCount, error: usersError },
+    { count: contactsCount, error: contactsError },
+    { count: portfolioCount, error: portfolioError },
+    { count: blogCount, error: blogError }
   ] = await Promise.all([
     supabase.from('profiles').select('*', { count: 'exact', head: true }),
     supabase.from('contacts').select('*', { count: 'exact', head: true }),
@@ -215,9 +206,9 @@ export async function getGlobalStats() {
   ]);
 
   return {
-    users: usersCount || 0,
-    contacts: contactsCount || 0,
-    portfolio: portfolioCount || 0,
-    blog: blogCount || 0,
+    users: usersError ? null : usersCount,
+    contacts: contactsError ? null : contactsCount,
+    portfolio: portfolioError ? null : portfolioCount,
+    blog: blogError ? null : blogCount,
   };
 }

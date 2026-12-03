@@ -8,9 +8,9 @@ import { createClient } from "../../../supabase/client";
 export default function SettingsPanel() {
   const [settings, setSettings] = useState<Record<string, any>>({
     site_name: "Prolx CMS",
-    contact_email: "contact@prolx.com",
-    contact_phone: "+1 (555) 123-4567",
-    address: "123 Tech Lane, Innovation City, TC 90210",
+    contact_email: "hello@prolx.cloud",
+    contact_phone: "",
+    address: "Abbottabad, Pakistan",
     seo_description: "We build digital experiences that drive growth.",
     facebook_url: "",
     twitter_url: "",

@@ -35,7 +35,9 @@
     "**/*.tsx",
     ".next/types/**/*.ts",
     "next.config.js",
-    ".next/dev/types/**/*.ts"
+    ".next/dev/types/**/*.ts",
+    ".next/prolx-qa-45722/types/**/*.ts",
+    ".next/prolx-qa-45722/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

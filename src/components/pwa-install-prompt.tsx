@@ -9,7 +9,7 @@ export function PWAInstallPrompt() {
   useEffect(() => {
     const handleShowInstall = () => {
       if (installRef.current) {
-        installRef.current.showDialog();
+        installRef.current.showDialog(true);
       }
     };
     window.addEventListener("show-pwa-install", handleShowInstall);
@@ -19,10 +19,12 @@ export function PWAInstallPrompt() {
   return (
     <pwa-install
       ref={installRef}
-      name="ProLx Digital Agency"
+      name="PROLX LTD"
       icon="/icon-192x192.png"
-      description="Experience ProLx as a high-performance native app on your home screen."
-      install-description="Install our app for faster access and a seamless digital experience."
+      description="Technology, products and digital solutions"
+      install-description="Install PROLX LTD for quick access to portals and verification."
+      manual-apple="true"
+      manual-chrome="true"
       use-custom={true}
       manifest-url="/manifest.json"
     ></pwa-install>

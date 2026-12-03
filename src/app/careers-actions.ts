@@ -18,6 +18,8 @@ export async function createCareerJob(payload: any) {
   const { data, error } = await supabase.from("career_jobs").insert(payload).select().single();
   revalidatePath("/dashboard");
   revalidatePath("/careers");
+  revalidatePath("/");
+  revalidatePath("/sitemap.xml");
   return { data, error };
 }
 
@@ -26,6 +28,8 @@ export async function updateCareerJob(id: string, payload: any) {
   const { data, error } = await supabase.from("career_jobs").update(payload).eq("id", id).select().single();
   revalidatePath("/dashboard");
   revalidatePath("/careers");
+  revalidatePath("/");
+  revalidatePath("/sitemap.xml");
   return { data, error };
 }
 
@@ -34,5 +38,7 @@ export async function deleteCareerJob(id: string) {
   const { error } = await supabase.from("career_jobs").delete().eq("id", id);
   revalidatePath("/dashboard");
   revalidatePath("/careers");
+  revalidatePath("/");
+  revalidatePath("/sitemap.xml");
   return { error };
 }

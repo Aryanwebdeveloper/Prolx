@@ -177,7 +177,7 @@ export default function CertificateResultPage({ certId, cert, status }: Props) {
             {/* Footer */}
             <div className="px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-between">
               <span className="text-xs text-[#64748B]">
-                Verified by Prolx Digital Agency • prolx.digital
+                Verified by PROLX (SMC-PRIVATE) LIMITED • prolx.cloud
               </span>
               <span className={`text-xs font-bold px-3 py-1 rounded-full ${config.badgeBg} ${config.text}`}>
                 {status.toUpperCase()}

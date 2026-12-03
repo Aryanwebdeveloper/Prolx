@@ -406,12 +406,11 @@ export default function AttendancePanel({ userId }: { userId: string }) {
   const uploadFiles = async (files: File[], prefix: string) => {
     const urls: string[] = [];
     for (const file of files) {
-      const fileExt = file.name.split(".").pop();
-      const filePath = `${todayRecord?.date || new Date().toISOString().split("T")[0]}/${prefix}-${Date.now()}.${fileExt}`;
+      const fileExt = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
+      const filePath = `${userId}/${prefix}-${crypto.randomUUID()}.${fileExt}`;
       const { error: uploadError } = await supabase.storage.from("attendance_proofs").upload(filePath, file);
       if (!uploadError) {
-        const { data } = supabase.storage.from("attendance_proofs").getPublicUrl(filePath);
-        urls.push(data.publicUrl);
+        urls.push(filePath);
       }
     }
     return urls;

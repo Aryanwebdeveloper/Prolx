@@ -1,311 +1,323 @@
-import { getCaseStudyBySlug, getPortfolioProjects } from "@/app/portfolio-actions";
-import ProlxNavbar from "@/components/prolx-navbar";
-import ProlxFooter from "@/components/prolx-footer";
-import Link from "next/link";
 import Image from "next/image";
-import { notFound } from "next/navigation";
-import { ChevronRight, CheckCircle2, Target, Lightbulb, Code2, BarChart3, Palette, Globe, ExternalLink, Github, ArrowRight } from "lucide-react";
+import Link from "next/link";
+import { notFound, permanentRedirect } from "next/navigation";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Sparkles } from "lucide-react";
+import { Action, PublicPage } from "@/components/brand-layout";
+import { ProjectFeature } from "@/components/public-content";
+import { projectDetail, SPECTRUM_ASSETS } from "@/lib/public-content";
+import { externalUrl, pageMeta } from "@/lib/brand";
 
-export default async function CaseStudyPage({ params }: { params: Promise<{ slug: string }> }) {
+type Props = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
-  const { data: caseStudy, error } = await getCaseStudyBySlug(slug);
+  const { project } = await projectDetail(slug);
+  return project
+    ? pageMeta(
+        `/portfolio/${project.slug}`,
+        project.name,
+        project.summary || "A PROLX project overview."
+      )
+    : {};
+}
 
-  if (!caseStudy) {
-    notFound();
-  }
+export default async function CaseStudyPage({ params }: Props) {
+  const { slug } = await params;
+  const { project, study, related } = await projectDetail(slug);
+  if (!project) notFound();
+  if (slug !== project.slug) permanentRedirect(`/portfolio/${project.slug}`);
 
-  const { data: allProjects } = await getPortfolioProjects();
-  const currentIndex = allProjects?.findIndex((p: any) => p.slug === caseStudy.portfolio_projects.slug) ?? -1;
-  const nextProject = currentIndex !== -1 && allProjects ? allProjects[(currentIndex + 1) % allProjects.length] : null;
+  const isSpectrum = project.slug.includes("spectrum");
+  const isConcept =
+    (project.client || "").toLowerCase().includes("concept") ||
+    (project.category || "").toLowerCase() === "ui/ux design" ||
+    (project.summary || "").toLowerCase().includes("concept");
 
-  const project = caseStudy.portfolio_projects;
-  const metrics = caseStudy.metrics?.split("\n").map((m: string) => {
-    const [label, value, desc] = m.split("|");
-    return { label, value, desc };
-  }).filter((m: any) => m.label && m.value);
+  const image = study?.hero_image_url || project.featured_image_url;
+  const liveHref = externalUrl(project.live_url);
+  const githubHref = externalUrl(project.github_url);
 
-  const challenges = caseStudy.client_challenges?.split("\n").filter(Boolean);
+  const sections = [
+    ["Project Background", study?.project_background || project.summary],
+    ["Business Challenge", study?.client_challenges],
+    ["Product Strategy", study?.research_strategy],
+    ["Design Process", study?.design_process],
+    ["Development Approach", study?.development_approach],
+  ];
+
+  const techList = (study?.technologies || project.tech_stack || "")
+    .split(",")
+    .map((t: string) => t.trim())
+    .filter(Boolean);
 
   return (
-    <div className="min-h-screen bg-white">
-      <ProlxNavbar />
+    <PublicPage
+      section="Our Work · Case Study"
+      title={study?.title || project.name}
+      intro={project.summary || undefined}
+    >
+      <div className="space-y-12">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <Link
+            href="/portfolio"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#007068] hover:underline"
+          >
+            <ArrowLeft size={15} />
+            All Projects
+          </Link>
 
-      {/* Breadcrumbs & Header */}
-      <section className="pt-32 pb-16 bg-[#F8FAFC]">
-        <div className="container mx-auto px-4">
-          <nav className="flex items-center gap-2 text-sm font-bold text-[#64748B] mb-8">
-            <Link href="/" className="hover:text-[#0D9488]">Home</Link>
-            <ChevronRight size={14} />
-            <Link href="/portfolio" className="hover:text-[#0D9488]">Portfolio</Link>
-            <ChevronRight size={14} />
-            <span className="text-[#0D9488]">{project.name}</span>
-          </nav>
-
-          <div className="grid lg:grid-cols-2 gap-12 items-end">
-            <div>
-              <span className="inline-block px-4 py-1.5 rounded-full bg-[#0D9488]/10 text-[#0D9488] text-xs font-black uppercase tracking-widest mb-6">
-                {project.category}
-              </span>
-              <h1 
-                className="text-5xl md:text-7xl font-extrabold text-[#0F172A] mb-8 leading-[1.1]"
-                style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}
-              >
-                {caseStudy.title || project.name}
-              </h1>
-              
-              <div className="flex flex-wrap gap-4 mb-8">
-                {project.live_url && (
-                  <a 
-                    href={project.live_url} 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 bg-[#0D9488] hover:bg-[#0B7A6F] text-white px-6 py-3 rounded-xl font-bold transition-all shadow-lg hover:shadow-[#0D9488]/20"
-                  >
-                    <ExternalLink size={18} />
-                    View Live Application
-                  </a>
-                )}
-                {project.github_url && (
-                  <a 
-                    href={project.github_url} 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] px-6 py-3 rounded-xl font-bold transition-all border border-[#E2E8F0]"
-                  >
-                    <Github size={18} />
-                    Source Code
-                  </a>
-                )}
-              </div>
-
-              <div className="flex flex-wrap gap-8 py-8 border-t border-[#E2E8F0]">
-                <div>
-                  <p className="text-[10px] font-black uppercase tracking-widest text-[#64748B] mb-1">Client</p>
-                  <p className="font-bold text-[#0F172A]">{caseStudy.client_name || project.client}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] font-black uppercase tracking-widest text-[#64748B] mb-1">Industry</p>
-                  <p className="font-bold text-[#0F172A]">{caseStudy.industry || project.industry}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] font-black uppercase tracking-widest text-[#64748B] mb-1">Duration</p>
-                  <p className="font-bold text-[#0F172A]">4 Months</p>
-                </div>
-              </div>
-            </div>
-            
-            <div className="lg:pb-8">
-              <p className="text-xl text-[#475569] leading-relaxed italic" style={{ fontFamily: "'Fraunces', serif" }}>
-                "{project.summary}"
-              </p>
-            </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider ${
+                isConcept
+                  ? "bg-[#FFF4EF] text-[#C84419]"
+                  : "bg-[#EAF5F3] text-[#007068]"
+              }`}
+            >
+              {isConcept ? (
+                <>
+                  <Sparkles size={11} />
+                  UI/UX Concept Study
+                </>
+              ) : (
+                "Delivered Client Project"
+              )}
+            </span>
+            {[project.category, study?.industry || project.industry, study?.client_name || project.client]
+              .filter(Boolean)
+              .map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-full border border-[#DFE8E7] bg-[#F5F8F8] px-3 py-1 text-xs font-medium text-[#52696B]"
+                >
+                  {tag}
+                </span>
+              ))}
           </div>
         </div>
-      </section>
 
-      {/* Hero Image */}
-      <section className="container mx-auto px-4 -mt-8 relative z-10">
-        <div className="aspect-[21/9] rounded-[2rem] overflow-hidden shadow-2xl border-8 border-white">
-          <Image 
-            src={caseStudy.hero_image_url || project.featured_image_url} 
-            alt={project.name}
-            fill
-            className="object-cover"
-            priority
-          />
-        </div>
-      </section>
-
-      {/* Main Content */}
-      <section className="py-24">
-        <div className="container mx-auto px-4">
-          <div className="grid lg:grid-cols-12 gap-16">
-            
-            {/* Left Column: Narrative */}
-            <div className="lg:col-span-8 space-y-20">
-              
-              {/* Background */}
-              <div className="animate-in fade-in slide-in-from-bottom-8 duration-700">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="w-12 h-12 rounded-2xl bg-[#F0FDFA] flex items-center justify-center text-[#0D9488]">
-                    <Globe size={24} />
-                  </div>
-                  <h2 className="text-3xl font-extrabold text-[#0F172A]" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>Project Background</h2>
-                </div>
-                <div className="text-lg text-[#64748B] leading-relaxed prose max-w-none">
-                  {caseStudy.project_background || "Exploring the origins and vision behind the digital transformation journey."}
-                </div>
-              </div>
-
-              {/* Challenges */}
-              <div className="animate-in fade-in slide-in-from-bottom-8 duration-700 delay-100">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="w-12 h-12 rounded-2xl bg-[#FFF7ED] flex items-center justify-center text-[#F97316]">
-                    <Target size={24} />
-                  </div>
-                  <h2 className="text-3xl font-extrabold text-[#0F172A]" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>Client Challenges</h2>
-                </div>
-                <ul className="grid sm:grid-cols-2 gap-4">
-                  {(challenges && challenges.length > 0 ? challenges : ["Integrating legacy systems", "Scaling for high traffic", "Improving user retention"]).map((c: string, i: number) => (
-                    <li key={i} className="flex gap-3 p-4 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                      <CheckCircle2 className="text-[#0D9488] flex-shrink-0 mt-1" size={18} />
-                      <span className="font-bold text-[#0F172A] text-sm">{c}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* Research & Strategy */}
-              <div className="animate-in fade-in slide-in-from-bottom-8 duration-700 delay-200">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="w-12 h-12 rounded-2xl bg-[#EEF2FF] flex items-center justify-center text-[#6366F1]">
-                    <Lightbulb size={24} />
-                  </div>
-                  <h2 className="text-3xl font-extrabold text-[#0F172A]" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>Research & Strategy</h2>
-                </div>
-                <p className="text-lg text-[#64748B] leading-relaxed">
-                  {caseStudy.research_strategy || "A data-driven approach to understanding user behavior and market demands."}
-                </p>
-              </div>
-
-              {/* Design & UX */}
-              <div className="animate-in fade-in slide-in-from-bottom-8 duration-700 delay-300">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="w-12 h-12 rounded-2xl bg-[#FDF2F8] flex items-center justify-center text-[#DB2777]">
-                    <Palette size={24} />
-                  </div>
-                  <h2 className="text-3xl font-extrabold text-[#0F172A]" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>Design Process</h2>
-                </div>
-                <p className="text-lg text-[#64748B] leading-relaxed">
-                  {caseStudy.design_process || "Crafting intuitive interfaces that prioritize accessibility and brand identity."}
-                </p>
-              </div>
-
-              {/* Development */}
-              <div className="animate-in fade-in slide-in-from-bottom-8 duration-700 delay-400">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="w-12 h-12 rounded-2xl bg-[#F5F3FF] flex items-center justify-center text-[#7C3AED]">
-                    <Code2 size={24} />
-                  </div>
-                  <h2 className="text-3xl font-extrabold text-[#0F172A]" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>Development Approach</h2>
-                </div>
-                <p className="text-lg text-[#64748B] leading-relaxed">
-                  {caseStudy.development_approach || "Building modular, secure, and high-performance systems ready for scale."}
-                </p>
-              </div>
-
+        {/* Hero Presentation */}
+        {isSpectrum ? (
+          <div className="grid grid-cols-1 gap-5 rounded-3xl border border-[#DFE8E7] bg-gradient-to-br from-[#F7F3EF] to-[#ECE4DC] p-5 sm:p-8 lg:grid-cols-12 lg:items-center">
+            <div className="relative overflow-hidden rounded-2xl border border-black/10 bg-white shadow-xl aspect-[896/626] lg:col-span-9">
+              <Image
+                src={SPECTRUM_ASSETS.homepageDesktop}
+                alt="Spectrum Marketers redesigned homepage desktop view"
+                fill
+                priority
+                sizes="(max-width: 1024px) 92vw, 820px"
+                className="object-cover"
+              />
             </div>
-
-            {/* Right Column: Sticky Sidebar Info */}
-            <div className="lg:col-span-4">
-              <div className="sticky top-32 space-y-8">
-                
-                {/* Tech Stack */}
-                <div className="p-8 rounded-[2rem] bg-[#0F172A] text-white shadow-xl">
-                  <h4 className="font-black text-xs uppercase tracking-widest text-[#0D9488] mb-6">Technology Stack</h4>
-                  <div className="flex flex-wrap gap-3">
-                    {(caseStudy.technologies || project.tech_stack || "").split(",").map((t: string) => (
-                      <span key={t} className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-sm font-bold hover:bg-white/10 transition-colors">
-                        {t.trim()}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Results Card */}
-                <div className="p-8 rounded-[2rem] bg-[#F8FAFC] border border-[#E2E8F0] shadow-sm overflow-hidden relative group">
-                  <div className="absolute top-0 right-0 w-32 h-32 bg-[#0D9488]/5 rounded-full -mr-16 -mt-16 group-hover:scale-150 transition-transform duration-700"></div>
-                  <h4 className="font-black text-xs uppercase tracking-widest text-[#0D9488] mb-8 flex items-center gap-2">
-                    <BarChart3 size={16} /> Results & Metrics
-                  </h4>
-                  <div className="space-y-8 relative z-10">
-                    {metrics && metrics.length > 0 ? metrics.map((m: any, idx: number) => (
-                      <div key={idx} className="animate-in fade-in slide-in-from-right-4 duration-500 delay-[200ms]">
-                        <div className="text-4xl font-black text-[#0F172A] mb-1">{m.value}</div>
-                        <div className="text-xs font-black uppercase tracking-widest text-[#0D9488] mb-1">{m.label}</div>
-                        <div className="text-sm text-[#64748B] leading-snug">{m.desc}</div>
-                      </div>
-                    )) : (
-                      <div className="text-[#64748B] text-sm py-4">Compiling detailed results...</div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Sidebar CTA */}
-                <div className="p-8 rounded-[2rem] bg-gradient-to-br from-[#0D9488] to-[#0F766E] text-white">
-                  <h4 className="font-bold text-lg mb-4">Have a similar project?</h4>
-                  <p className="text-white/80 text-sm mb-6 leading-relaxed">Let's discuss how we can bring similar results to your business.</p>
-                  <Link href="/contact" className="flex items-center justify-center gap-2 bg-white text-[#0D9488] w-full py-3 rounded-xl font-black uppercase tracking-widest text-[10px] hover:bg-opacity-90 transition-colors">
-                    Work With Us
-                  </Link>
-                </div>
+            <div className="mx-auto w-[190px] sm:w-[220px] lg:w-full lg:col-span-3">
+              <div className="relative overflow-hidden rounded-2xl border-2 border-[#101B1D] bg-white shadow-2xl aspect-[330/717]">
+                <Image
+                  src={SPECTRUM_ASSETS.homepageMobile}
+                  alt="Spectrum Marketers redesigned homepage mobile view"
+                  fill
+                  priority
+                  sizes="220px"
+                  className="object-cover"
+                />
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        ) : image ? (
+          <div className="relative overflow-hidden rounded-3xl border border-[#DFE8E7] bg-[#F5F8F8] shadow-md aspect-[16/9]">
+            <Image
+              src={image}
+              alt={project.name}
+              fill
+              priority
+              sizes="(max-width: 1024px) 95vw, 1200px"
+              className="object-cover"
+            />
+          </div>
+        ) : null}
 
-      {/* Visual Screenshots Gallery */}
-      {caseStudy.screenshots && caseStudy.screenshots.length > 0 && (
-        <section className="py-24 bg-[#F8FAFC]">
-          <div className="container mx-auto px-4">
-            <div className="text-center mb-16">
-              <span className="text-xs font-black uppercase tracking-widest text-[#0D9488] mb-4 block">Visual Interface</span>
-              <h2 className="text-4xl md:text-5xl font-extrabold text-[#0F172A]" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>Experience the Results</h2>
-            </div>
-            
-            <div className="grid md:grid-cols-2 gap-8 lg:gap-12">
-              {caseStudy.screenshots.map((url: string, idx: number) => (
-                <div key={idx} className="group relative aspect-video rounded-[2.5rem] overflow-hidden shadow-xl border border-[#E2E8F0] transform hover:scale-[1.02] transition-all duration-500">
-                  <Image 
-                    src={url} 
-                    alt={`Interface Preview ${idx + 1}`} 
-                    fill 
-                    className="object-cover transition-transform duration-700 group-hover:scale-110" 
-                  />
-                  <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 flex items-center justify-center">
-                    <div className="bg-white/90 backdrop-blur-sm p-4 rounded-full text-[#0D9488] scale-0 group-hover:scale-100 transition-transform duration-500">
-                      <ExternalLink size={24} />
+        <div className="inquiry-grid">
+          <div className="space-y-8">
+            {sections.map(
+              ([title, body]) =>
+                body && (
+                  <section
+                    key={title}
+                    className="rounded-2xl border border-[#DFE8E7] bg-white p-6 sm:p-8"
+                  >
+                    <h2 className="text-xl font-semibold text-[#101B1D] sm:text-2xl">
+                      {title}
+                    </h2>
+                    <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-[#52696B] sm:text-base">
+                      {body}
+                    </p>
+                  </section>
+                )
+            )}
+
+            {/* Spectrum Marketers Storefront + Backend Operations Desk Gallery */}
+            {isSpectrum ? (
+              <section className="space-y-6">
+                <h2 className="text-xl font-semibold text-[#101B1D]">
+                  Redesigned Storefront &amp; Backend Operations Views
+                </h2>
+
+                {/* Storefront Desktop + Mobile Pair */}
+                <div className="grid grid-cols-1 gap-5 rounded-3xl border border-[#DFE8E7] bg-[#F5F8F8] p-5 sm:p-6 lg:grid-cols-12 lg:items-center">
+                  <div className="relative overflow-hidden rounded-2xl border border-black/10 bg-white shadow-md aspect-[896/626] lg:col-span-9">
+                    <Image
+                      src={SPECTRUM_ASSETS.storeDesktop}
+                      alt="Spectrum Marketers redesigned store catalog desktop view"
+                      fill
+                      loading="lazy"
+                      sizes="(max-width: 1024px) 92vw, 640px"
+                      className="object-cover"
+                    />
+                  </div>
+                  <div className="mx-auto w-[180px] lg:w-full lg:col-span-3">
+                    <div className="relative overflow-hidden rounded-2xl border-2 border-[#101B1D] bg-white shadow-xl aspect-[330/717]">
+                      <Image
+                        src={SPECTRUM_ASSETS.storeMobile}
+                        alt="Spectrum Marketers redesigned store catalog mobile view"
+                        fill
+                        loading="lazy"
+                        sizes="200px"
+                        className="object-cover"
+                      />
                     </div>
                   </div>
                 </div>
+
+                {/* Preserved Backend Operations Desk Screenshot */}
+                <figure className="overflow-hidden rounded-2xl border border-[#DFE8E7] bg-white shadow-sm">
+                  <div className="relative aspect-[16/10] w-full bg-[#F5F8F8]">
+                    <Image
+                      src={SPECTRUM_ASSETS.operationsDashboard}
+                      alt="Spectrum Marketers Operations Desk backend inventory and order management dashboard"
+                      fill
+                      loading="lazy"
+                      sizes="(max-width: 1024px) 92vw, 800px"
+                      className="object-cover object-top"
+                    />
+                  </div>
+                  <figcaption className="border-t border-[#DFE8E7] px-4 py-3 text-xs text-[#52696B]">
+                    Backend Operations Desk — order management, inventory, products, payments,
+                    and regional approvals.
+                  </figcaption>
+                </figure>
+              </section>
+            ) : (
+              Array.isArray(study?.screenshots) &&
+              study.screenshots.length > 0 && (
+                <section className="space-y-4">
+                  <h2 className="text-xl font-semibold text-[#101B1D]">
+                    Product Screens &amp; Interface Views
+                  </h2>
+                  <div className="grid grid-cols-1 gap-4">
+                    {study.screenshots.map((src: string, idx: number) => (
+                      <div
+                        key={src + idx}
+                        className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-[#DFE8E7] bg-[#F5F8F8]"
+                      >
+                        <Image
+                          src={src}
+                          fill
+                          loading="lazy"
+                          sizes="(max-width: 1024px) 92vw, 800px"
+                          alt={`${project.name} interface view ${idx + 1}`}
+                          className="object-cover"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )
+            )}
+          </div>
+
+          {/* Sidebar */}
+          <aside className="space-y-5">
+            <div className="rounded-2xl border border-[#DFE8E7] bg-[#F5F8F8] p-6 space-y-4">
+              <span className="kicker">Project Summary</span>
+              <dl className="facts">
+                {[
+                  ["Project", project.name],
+                  ["Engagement", isConcept ? "UI/UX Concept" : "Client Project"],
+                  ["Client", !isConcept ? study?.client_name || project.client : "Internal Concept"],
+                  ["Industry", study?.industry || project.industry],
+                  ["Category", project.category],
+                ]
+                  .filter(([, v]) => Boolean(v))
+                  .map(([k, v]) => (
+                    <div key={k}>
+                      <dt>{k}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+              </dl>
+
+              {techList.length > 0 && (
+                <div>
+                  <span className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#52696B]">
+                    Technologies
+                  </span>
+                  <div className="tag-list mt-2">
+                    {techList.map((t: string) => (
+                      <span key={t}>{t}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-col gap-2.5 pt-2">
+                {liveHref && (
+                  <a
+                    href={liveHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="action w-full justify-center"
+                  >
+                    Visit Live Product
+                    <ArrowUpRight size={15} />
+                  </a>
+                )}
+                {githubHref && (
+                  <a
+                    href={githubHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="action secondary w-full justify-center"
+                  >
+                    View Repository
+                    <ArrowUpRight size={15} />
+                  </a>
+                )}
+                <Action href="/contact" secondary={Boolean(liveHref)}>
+                  Discuss a Similar Project
+                </Action>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        {related.length > 0 && (
+          <section className="space-y-5 border-t border-[#DFE8E7] pt-10">
+            <div className="flex items-center justify-between">
+              <h2 className="text-2xl font-semibold text-[#101B1D]">Related Work</h2>
+              <Link
+                href="/portfolio"
+                className="inline-flex items-center gap-1 text-sm font-semibold text-[#007068] hover:underline"
+              >
+                All projects <ArrowRight size={15} />
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              {related.map((p) => (
+                <ProjectFeature project={p} key={p.id} />
               ))}
             </div>
-          </div>
-        </section>
-      )}
-
-      {/* Next Project / Footer CTA */}
-      <section className="py-32 bg-white border-t border-[#F1F5F9]">
-        <div className="container mx-auto px-4">
-          <div className="max-w-4xl mx-auto flex flex-col md:flex-row items-center justify-between gap-12 text-center md:text-left">
-            <div>
-              <p className="text-[#64748B] font-black uppercase tracking-[0.2em] text-[10px] mb-4">Up Next</p>
-              <h3 className="text-4xl font-extrabold text-[#0F172A] mb-4" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>
-                {nextProject ? nextProject.name : "Start Your Own Project"}
-              </h3>
-              {nextProject && (
-                <Link 
-                  href={`/portfolio/${nextProject.slug}`}
-                  className="inline-flex items-center gap-2 text-[#0D9488] font-black uppercase tracking-widest text-[10px] hover:gap-4 transition-all"
-                >
-                  View Case Study <ArrowRight size={14} />
-                </Link>
-              )}
-            </div>
-            
-            <Link 
-              href="/contact" 
-              className="inline-flex items-center gap-4 bg-[#0F172A] hover:bg-black text-white px-10 py-5 rounded-full text-lg font-bold transition-all shadow-2xl hover:translate-y-[-4px] active:scale-95"
-            >
-              Start Your Success Story
-              <ChevronRight size={24} />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      <ProlxFooter />
-    </div>
+          </section>
+        )}
+      </div>
+    </PublicPage>
   );
 }

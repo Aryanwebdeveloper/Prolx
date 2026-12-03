@@ -5,21 +5,22 @@ import { PlusCircle, Edit, Trash2, Save, X } from "lucide-react";
 import { getBlogPosts, createBlogPost, updateBlogPost, deleteBlogPost } from "@/app/blog-actions";
 import { ImageUpload } from "../ui/image-upload";
 
+const emptyForm = { title: "", slug: "", category: "", author_name: "", featured_image_url: "", excerpt: "", content: "", tags: "", status: "Draft" as "Draft" | "Published" | "Scheduled", scheduledAt: "" };
+
 export default function BlogManagerPanel() {
   const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState({
-    title: "", slug: "", category: "", author_name: "", 
-    featured_image_url: "", excerpt: "", content: "",
-    tags: "", status: "Draft"
-  });
+  const [form, setForm] = useState(emptyForm);
+  const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const loadPosts = async () => {
     setLoading(true);
-    const { data } = await getBlogPosts();
+    const { data, error } = await getBlogPosts();
     setPosts(data || []);
+    if (error) setMessage("Blog posts could not be loaded.");
     setLoading(false);
   };
 
@@ -30,8 +31,10 @@ export default function BlogManagerPanel() {
       title: post.title, slug: post.slug, category: post.category || "",
       author_name: post.author_name || "", featured_image_url: post.featured_image_url || "",
       excerpt: post.excerpt || "", content: post.content || "",
-      tags: post.tags || "", status: post.status
+      tags: post.tags || "", status: post.status,
+      scheduledAt: post.scheduled_at ? new Date(Date.parse(post.scheduled_at) + 5 * 3600000).toISOString().slice(0, 16) : "",
     });
+    setMessage("");
     setEditingId(post.id);
     setShowForm(true);
   };
@@ -43,23 +46,24 @@ export default function BlogManagerPanel() {
   };
 
   const handleSave = async () => {
-    if (editingId) {
-      await updateBlogPost(editingId, form as any);
-    } else {
-      await createBlogPost(form as any);
-    }
+    setMessage("");
+    const { scheduledAt, ...fields } = form;
+    if (!fields.title.trim() || !fields.slug.trim()) { setMessage("Enter a title and slug."); return; }
+    if (fields.status === "Scheduled" && !scheduledAt) { setMessage("Choose a publication time."); return; }
+    const payload = { ...fields, scheduled_at: fields.status === "Scheduled" ? `${scheduledAt}:00+05:00` : null };
+    setSaving(true);
+    const { error } = editingId ? await updateBlogPost(editingId, payload) : await createBlogPost(payload);
+    setSaving(false);
+    if (error) { setMessage(error.message); return; }
     setShowForm(false);
     setEditingId(null);
-    setForm({
-      title: "", slug: "", category: "", author_name: "", 
-      featured_image_url: "", excerpt: "", content: "",
-      tags: "", status: "Draft"
-    });
+    setForm(emptyForm);
     loadPosts();
   };
 
   return (
     <div className="space-y-6">
+      {message && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{message}</p>}
       <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-2">
           <div>
@@ -71,7 +75,8 @@ export default function BlogManagerPanel() {
           <button
             onClick={() => {
               setEditingId(null);
-              setForm({ title: "", slug: "", category: "", author_name: "", featured_image_url: "", excerpt: "", content: "", tags: "", status: "Draft" });
+              setForm(emptyForm);
+              setMessage("");
               setShowForm(!showForm);
             }}
             className="flex items-center gap-2 px-4 py-2 bg-[#0D9488] hover:bg-[#0F766E] text-white text-sm font-semibold rounded-xl transition-all"
@@ -136,16 +141,21 @@ export default function BlogManagerPanel() {
             </div>
             <div>
               <label className="block text-sm font-medium text-[#0F172A] mb-1.5">Status</label>
-              <select value={form.status} onChange={e => setForm({...form, status: e.target.value})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm text-[#64748B]">
+              <select value={form.status} onChange={e => setForm({...form, status: e.target.value as typeof form.status})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm text-[#64748B]">
                 <option value="Draft">Draft</option>
                 <option value="Published">Published</option>
                 <option value="Scheduled">Scheduled</option>
               </select>
             </div>
+            {form.status === "Scheduled" && <label className="grid gap-1.5 text-sm font-medium text-[#0F172A]">
+              Publish on (Asia/Karachi)
+              <input type="datetime-local" value={form.scheduledAt} onChange={(event) => setForm({ ...form, scheduledAt: event.target.value })}
+                className="w-full rounded-xl border border-[#E2E8F0] px-4 py-3 text-sm" />
+            </label>}
           </div>
           <div className="flex items-center gap-3 mt-6">
-            <button onClick={handleSave} className="flex items-center gap-2 px-6 py-2.5 bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold rounded-xl text-sm transition-all">
-              <Save size={14} /> Save Post
+            <button onClick={handleSave} disabled={saving} className="flex items-center gap-2 px-6 py-2.5 bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold rounded-xl text-sm transition-all disabled:opacity-60">
+              <Save size={14} /> {saving ? "Saving…" : "Save Post"}
             </button>
             <button onClick={() => setShowForm(false)} className="px-4 py-2.5 text-[#64748B] hover:text-[#0F172A] text-sm font-medium">
               Cancel

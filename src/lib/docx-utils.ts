@@ -72,7 +72,7 @@ export async function generateLetterDOCX(params: {
               new Paragraph({
                 children: [
                   new TextRun({
-                    text: "PROLX DIGITAL AGENCY",
+                    text: "PROLX (SMC-PRIVATE) LIMITED",
                     bold: true,
                     size: 36,
                     color: "FFFFFF",
@@ -88,7 +88,7 @@ export async function generateLetterDOCX(params: {
               new Paragraph({
                 children: [
                   new TextRun({
-                    text: "info@prolx.com | www.prolx.com",
+                    text: "hello@prolx.cloud | prolx.cloud",
                     size: 18,
                     color: "FFFFFF",
                   }),
@@ -120,7 +120,7 @@ export async function generateLetterDOCX(params: {
             spacing: { after: 100 },
           }),
           new Paragraph({
-            children: [new TextRun({ text: "Prolx Digital Agency", size: 20, color: "64748B" })],
+            children: [new TextRun({ text: "PROLX (SMC-PRIVATE) LIMITED", size: 20, color: "64748B" })],
             spacing: { after: 400 },
           }),
 
@@ -168,7 +168,7 @@ export async function generateLetterDOCX(params: {
             spacing: { after: 80 },
           }),
           new Paragraph({
-            children: [new TextRun({ text: "Prolx Digital Agency", size: 20, color: "64748B" })],
+            children: [new TextRun({ text: "PROLX (SMC-PRIVATE) LIMITED", size: 20, color: "64748B" })],
             spacing: { after: 60 },
           }),
           new Paragraph({
@@ -183,7 +183,7 @@ export async function generateLetterDOCX(params: {
           new Paragraph({
             children: [
               new TextRun({
-                text: `Document Ref: ${params.letterId} | Generated: ${new Date().toLocaleDateString("en-GB")} | Digitally verified by Prolx Digital Agency`,
+                text: `Document Ref: ${params.letterId} | Generated: ${new Date().toLocaleDateString("en-GB")}`,
                 size: 14,
                 color: "94A3B8",
                 italics: true,
@@ -213,7 +213,7 @@ function buildDocxLetterBody(
       return [
         salutation,
         "",
-        `We are pleased to offer you the position of ${content.position || "_____"}${content.department ? ` in the ${content.department} department` : ""} at Prolx Digital Agency.`,
+        `We are pleased to offer you the position of ${content.position || "_____"}${content.department ? ` in the ${content.department} department` : ""} at PROLX (SMC-PRIVATE) LIMITED.`,
         "",
         `Your monthly compensation will be PKR ${content.salary || "_____"}. Your employment will commence on ${content.start_date || "_____"}.${content.probation_months ? ` There will be a probation period of ${content.probation_months} month(s), during which either party may terminate the employment with a 7-day written notice.` : ""}`,
         "",
@@ -231,7 +231,7 @@ function buildDocxLetterBody(
         "",
         "5. Confidentiality: You agree to maintain strict confidentiality regarding all proprietary information, trade secrets, client data, source code, and business strategies. This obligation survives termination.",
         "",
-        "6. Intellectual Property: All work product, code, designs, and creative materials developed during your employment shall be the exclusive property of Prolx Digital Agency.",
+        "6. Intellectual Property: All work product, code, designs, and creative materials developed during your employment shall be the exclusive property of PROLX (SMC-PRIVATE) LIMITED.",
         "",
         "7. Non-Compete: During employment and for 6 months after termination, you agree not to engage in competing business or solicit company clients.",
         "",
@@ -249,7 +249,7 @@ function buildDocxLetterBody(
       return [
         salutation,
         "",
-        `We are pleased to offer you an internship position as ${content.position || "_____"}${content.department ? ` in the ${content.department} department` : ""} at Prolx Digital Agency.`,
+        `We are pleased to offer you an internship position as ${content.position || "_____"}${content.department ? ` in the ${content.department} department` : ""} at PROLX (SMC-PRIVATE) LIMITED.`,
         "",
         `Internship Duration: ${content.duration || "_____"}, commencing from ${content.start_date || "_____"}${content.end_date ? ` until ${content.end_date}` : ""}.`,
         "",
@@ -269,7 +269,7 @@ function buildDocxLetterBody(
         "",
         "5. Confidentiality: Keep all proprietary information, client data, project details, and source code strictly confidential during and after the internship.",
         "",
-        "6. Intellectual Property: All work created during the internship is the exclusive property of Prolx Digital Agency.",
+        "6. Intellectual Property: All work created during the internship is the exclusive property of PROLX (SMC-PRIVATE) LIMITED.",
         "",
         "7. Evaluation: Performance will be evaluated periodically with a formal review at the end.",
         "",
@@ -287,7 +287,7 @@ function buildDocxLetterBody(
       return [
         salutation,
         "",
-        `We are pleased to offer you a paid internship position as ${content.position || "_____"}${content.department ? ` in the ${content.department} department` : ""} at Prolx Digital Agency.`,
+        `We are pleased to offer you a paid internship position as ${content.position || "_____"}${content.department ? ` in the ${content.department} department` : ""} at PROLX (SMC-PRIVATE) LIMITED.`,
         "",
         `Internship Duration: ${content.duration || "_____"}, commencing from ${content.start_date || "_____"}${content.end_date ? ` until ${content.end_date}` : ""}.`,
         "",
@@ -311,7 +311,7 @@ function buildDocxLetterBody(
         "",
         "6. Confidentiality: Maintain strict confidentiality regarding all proprietary information. This obligation continues after the internship.",
         "",
-        "7. Intellectual Property: All work product is the exclusive property of Prolx Digital Agency.",
+        "7. Intellectual Property: All work product is the exclusive property of PROLX (SMC-PRIVATE) LIMITED.",
         "",
         "8. Evaluation: Performance reviewed periodically. Final evaluation determines certificate grade.",
         "",
@@ -329,7 +329,7 @@ function buildDocxLetterBody(
       return [
         salutation,
         "",
-        `We are delighted to appoint you as ${content.position || "_____"}${content.department ? ` in the ${content.department} department` : ""} at Prolx Digital Agency.`,
+        `We are delighted to appoint you as ${content.position || "_____"}${content.department ? ` in the ${content.department} department` : ""} at PROLX (SMC-PRIVATE) LIMITED.`,
         "",
         `Your joining date is ${content.joining_date || "_____"}, with employment type: ${content.employment_type || "Full-time"}.${content.salary ? ` Your monthly salary will be PKR ${content.salary}.` : ""}`,
         "",
@@ -351,7 +351,7 @@ function buildDocxLetterBody(
       return [
         salutation,
         "",
-        `This is to certify that ${recipientName} was employed at Prolx Digital Agency as ${content.position || "_____"}${content.department ? ` in the ${content.department} Department` : ""}, from ${content.joining_date || "_____"} to ${content.leaving_date || "_____"}.`,
+        `This is to certify that ${recipientName} was employed at PROLX (SMC-PRIVATE) LIMITED as ${content.position || "_____"}${content.department ? ` in the ${content.department} Department` : ""}, from ${content.joining_date || "_____"} to ${content.leaving_date || "_____"}.`,
         "",
         `During the tenure, ${recipientName} demonstrated ${content.performance || "good"} performance and professional conduct. They made valuable contributions to the organization.`,
         "",
@@ -365,7 +365,7 @@ function buildDocxLetterBody(
       return [
         salutation,
         "",
-        `We regret to inform you that your employment with Prolx Digital Agency as ${content.position || "_____"}${content.department ? ` in the ${content.department} department` : ""} is hereby terminated, effective ${content.termination_date || "_____"}.`,
+        `We regret to inform you that your employment with PROLX (SMC-PRIVATE) LIMITED as ${content.position || "_____"}${content.department ? ` in the ${content.department} department` : ""} is hereby terminated, effective ${content.termination_date || "_____"}.`,
         "",
         `Reason for Termination: ${content.reason || "_____"}.`,
         "",
@@ -450,7 +450,7 @@ function buildDocxLetterBody(
       return [
         salutation,
         "",
-        `This Non-Disclosure Agreement is entered into by Prolx Digital Agency ("Company") and ${recipientName} ("Receiving Party")${content.position ? `, holding the position of ${content.position}` : ""}.`,
+        `This Non-Disclosure Agreement is entered into by PROLX (SMC-PRIVATE) LIMITED ("Company") and ${recipientName} ("Receiving Party")${content.position ? `, holding the position of ${content.position}` : ""}.`,
         "",
         `Effective Date: ${content.effective_date || "_____"}`,
         `Duration: ${content.duration_years || "_____"} year(s)`,
@@ -488,7 +488,7 @@ function buildDocxLetterBody(
       return [
         salutation,
         "",
-        `This confirms that ${recipientName} has been relieved from the position of ${content.position || "_____"}${content.department ? ` in the ${content.department} Department` : ""} at Prolx Digital Agency, effective ${content.last_working_date || "_____"}.`,
+        `This confirms that ${recipientName} has been relieved from the position of ${content.position || "_____"}${content.department ? ` in the ${content.department} Department` : ""} at PROLX (SMC-PRIVATE) LIMITED, effective ${content.last_working_date || "_____"}.`,
         "",
         `Date of Joining: ${content.joining_date || "_____"}`,
         `Last Working Date: ${content.last_working_date || "_____"}`,
@@ -512,7 +512,7 @@ function buildDocxLetterBody(
       return [
         salutation,
         "",
-        `This is to certify that ${recipientName} is a regular employee of Prolx Digital Agency, currently serving as ${content.position || "_____"}${content.department ? ` in the ${content.department} Department` : ""}.`,
+        `This is to certify that ${recipientName} is a regular employee of PROLX (SMC-PRIVATE) LIMITED, currently serving as ${content.position || "_____"}${content.department ? ` in the ${content.department} Department` : ""}.`,
         "",
         `Their monthly gross salary for ${content.month_year || "_____"} is PKR ${content.salary || "_____"}.`,
         "",

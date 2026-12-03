@@ -1,77 +1,134 @@
-import ProlxNavbar from "@/components/prolx-navbar";
-import ProlxFooter from "@/components/prolx-footer";
-import Image from "next/image";
+import { cache } from "react";
 import Link from "next/link";
-import { Clock, ChevronLeft, Calendar, User } from "lucide-react";
-import { getBlogPost } from "@/app/blog-actions";
 import { notFound } from "next/navigation";
-import { Metadata } from "next";
+import sanitizeHtml from "sanitize-html";
+import { marked } from "marked";
+import { ArrowLeft, Calendar, Clock, User } from "lucide-react";
+import { JsonLd, PublicPage } from "@/components/brand-layout";
+import { wordsToMinutes } from "@/lib/public-content";
+import { brand, pageMeta } from "@/lib/brand";
+import { getBlogPost } from "../../blog-actions";
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+const lookup = cache(getBlogPost);
+type Props = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
-  const { data: post } = await getBlogPost(slug);
-  if (!post) {
-    return { title: 'Post Not Found | Prolx' };
-  }
-  return {
-    title: `${post.meta_title || post.title} | Prolx`,
-    description: post.meta_description || post.excerpt,
-    openGraph: {
-      images: post.featured_image_url ? [post.featured_image_url] : [],
-    }
-  };
+  const { data: p } = await lookup(slug);
+  return p
+    ? pageMeta(
+        `/blog/${slug}`,
+        p.meta_title || p.title,
+        p.meta_description || p.excerpt || p.title
+      )
+    : {};
 }
 
-export default async function BlogPostPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function ArticlePage({ params }: Props) {
   const { slug } = await params;
-  const { data: post } = await getBlogPost(slug);
+  const { data: p, error } = await lookup(slug);
+  if (error) throw new Error("Article unavailable");
+  if (!p) notFound();
 
-  if (!post) {
-    notFound();
-  }
+  const url = `${brand.origin}/blog/${slug}`;
+  const content = sanitizeHtml(await marked.parse(p.content || ""), {
+    allowedTags: [...sanitizeHtml.defaults.allowedTags.filter((t) => t !== "h1"), "img"],
+    transformTags: { h1: "h2" },
+    allowedAttributes: { a: ["href", "title"], img: ["src", "alt", "width", "height"] },
+    allowedSchemes: ["https", "http", "mailto"],
+    allowProtocolRelative: false,
+  });
+
+  const tags = (p.tags || "")
+    .split(",")
+    .map((t: string) => t.trim())
+    .filter(Boolean);
 
   return (
-    <div className="min-h-screen bg-white">
-      <ProlxNavbar />
-      <main className="pt-32 pb-20">
-        <article className="container mx-auto px-4 max-w-4xl">
-           <Link href="/blog" className="inline-flex items-center gap-2 text-sm text-[#0D9488] mb-8 hover:underline">
-              <ChevronLeft size={16} /> Back to Blog
-           </Link>
-           
-           <div className="mb-8">
-              {post.category && (
-                <span className="text-xs font-mono bg-[#CCFBF1] text-[#0D9488] px-3 py-1 rounded-full mb-4 inline-block">
-                  {post.category}
-                </span>
-              )}
-              <h1 className="text-4xl md:text-5xl font-extrabold text-[#0F172A] mb-6 leading-tight" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>
-                {post.title}
-              </h1>
-              
-              <div className="flex flex-wrap items-center gap-6 text-[#64748B] text-sm">
-                 {post.author_name && (
-                   <span className="flex items-center gap-2"><User size={16} /> {post.author_name}</span>
-                 )}
-                 <span className="flex items-center gap-2"><Calendar size={16} /> {new Date(post.published_at || post.created_at).toLocaleDateString()}</span>
-                 {post.read_time && (
-                   <span className="flex items-center gap-2"><Clock size={16} /> {post.read_time}</span>
-                 )}
-              </div>
-           </div>
-           
-           {post.featured_image_url && (
-             <div className="relative h-[400px] md:h-[500px] w-full rounded-3xl overflow-hidden mb-12">
-               <Image src={post.featured_image_url} alt={post.title} fill className="object-cover" priority />
-             </div>
-           )}
-           
-           {/* Replace this with a Markdown component if markdown is used, or keep dangerouslySetInnerHTML for HTML */}
-           <div className="prose prose-lg max-w-none text-[#475569] prose-headings:text-[#0F172A] prose-a:text-[#0D9488] prose-img:rounded-2xl" dangerouslySetInnerHTML={{ __html: post.content || '' }} />
-           
-        </article>
-      </main>
-      <ProlxFooter />
-    </div>
+    <PublicPage title={p.title} section="Insights" intro={p.excerpt || undefined}>
+      <article className="mx-auto max-w-3xl space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#DFE8E7] pb-4">
+          <Link
+            href="/blog"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#007068] hover:underline"
+          >
+            <ArrowLeft size={15} />
+            All Insights
+          </Link>
+
+          <div className="flex flex-wrap items-center gap-4 text-xs text-[#52696B]">
+            {p.author_name && (
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#101B1D]">
+                <User size={13} className="text-[#007068]" />
+                {p.author_name}
+              </span>
+            )}
+            {(p.published_at || p.created_at) && (
+              <span className="inline-flex items-center gap-1.5">
+                <Calendar size={13} className="text-[#007068]" />
+                {(p.published_at || p.created_at)?.slice(0, 10)}
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5">
+              <Clock size={13} className="text-[#007068]" />
+              {wordsToMinutes(p.content)} min read
+            </span>
+          </div>
+        </div>
+
+        {p.featured_image_url && (
+          <img
+            className="article-media"
+            src={p.featured_image_url}
+            alt={p.title}
+          />
+        )}
+
+        <div
+          className="prose-copy text-base leading-[1.78] text-[#101B1D]"
+          dangerouslySetInnerHTML={{ __html: content }}
+        />
+
+        {tags.length > 0 && (
+          <div className="border-t border-[#DFE8E7] pt-5">
+            <span className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#52696B]">
+              Topics
+            </span>
+            <div className="tag-list mt-2">
+              {tags.map((t: string) => (
+                <span key={t}>{t}</span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="rounded-2xl border border-[#DFE8E7] bg-[#F5F8F8] p-6 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-semibold text-[#101B1D]">
+              Planning a similar project?
+            </h2>
+            <p className="text-xs text-[#52696B]">
+              Talk with the PROLX team about your website, SaaS, or software goals.
+            </p>
+          </div>
+          <Link href="/contact" className="action">
+            Start a Conversation
+          </Link>
+        </div>
+      </article>
+
+      <JsonLd
+        value={{
+          "@context": "https://schema.org",
+          "@type": "BlogPosting",
+          headline: p.title,
+          description: p.excerpt,
+          url,
+          datePublished: p.published_at || p.created_at,
+          image: p.featured_image_url || undefined,
+          author: p.author_name ? { "@type": "Person", name: p.author_name } : undefined,
+        }}
+      />
+    </PublicPage>
   );
 }

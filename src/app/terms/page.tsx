@@ -1,20 +1,18 @@
-import ProlxNavbar from "@/components/prolx-navbar";
-import ProlxFooter from "@/components/prolx-footer";
-import Link from "next/link";
-import { ChevronRight } from "lucide-react";
-
+import { PublicPage } from "@/components/brand-layout";
+import { brand, pageMeta } from "@/lib/brand";
+export const metadata=pageMeta("/terms","Terms of Service","The terms governing the use of the PROLX website and services.");
 const sections = [
   {
     id: "acceptance",
     title: "1. Acceptance of Terms",
-    content: `By accessing and using the Prolx Digital Agency website (prolx.digital) and our services, you acknowledge that you have read, understood, and agree to be bound by these Terms of Service. If you do not agree with any part of these terms, you must not use our website or services.
+    content: `By accessing and using the PROLX (SMC-PRIVATE) LIMITED website (prolx.cloud) and our services, you acknowledge that you have read, understood, and agree to be bound by these Terms of Service. If you do not agree with any part of these terms, you must not use our website or services.
 
 These terms apply to all visitors, users, and others who access or use our services. We reserve the right to update or modify these terms at any time without prior notice.`,
   },
   {
     id: "services",
     title: "2. Services",
-    content: `Prolx Digital Agency provides digital technology services including but not limited to: website development, custom web applications, mobile app development, UI/UX design, graphic design, branding, e-commerce development, SaaS development, SEO optimization, digital marketing, cloud solutions, and website maintenance.
+    content: `PROLX (SMC-PRIVATE) LIMITED provides digital technology services including but not limited to: website development, custom web applications, mobile app development, UI/UX design, graphic design, branding, e-commerce development, SaaS development, SEO optimization, digital marketing, cloud solutions, and website maintenance.
 
 All services are provided based on individual project agreements, proposals, or contracts. Specific deliverables, timelines, and pricing are outlined in the project-specific documentation provided to each client.`,
   },
@@ -77,7 +75,7 @@ EXCEPT AS EXPRESSLY SET FORTH HEREIN, OUR SERVICES ARE PROVIDED "AS IS" WITHOUT 
   {
     id: "limitation-liability",
     title: "8. Limitation of Liability",
-    content: `To the maximum extent permitted by law, Prolx Digital Agency shall not be liable for any indirect, incidental, special, consequential, or punitive damages, including but not limited to loss of profits, data, or business opportunities, arising from or related to our services.
+    content: `To the maximum extent permitted by law, PROLX (SMC-PRIVATE) LIMITED shall not be liable for any indirect, incidental, special, consequential, or punitive damages, including but not limited to loss of profits, data, or business opportunities, arising from or related to our services.
 
 Our total liability for any claim arising from our services shall not exceed the total amount paid by the client for the specific project giving rise to such claim.`,
   },
@@ -102,114 +100,16 @@ For cause termination (material breach): the non-breaching party may terminate i
   {
     id: "governing-law",
     title: "11. Governing Law",
-    content: `These Terms of Service shall be governed by and construed in accordance with the laws of Pakistan. Any disputes arising from or related to these terms shall be resolved through arbitration in Karachi, Pakistan, in accordance with the Arbitration Act, 1940.`,
+    content: `These Terms of Service shall be governed by and construed in accordance with the laws of Pakistan. Any disputes arising from or related to these terms shall be resolved through arbitration in Abbottabad, Pakistan, in accordance with the Arbitration Act, 1940.`,
   },
   {
     id: "contact",
     title: "12. Contact Information",
     content: `For any questions regarding these Terms of Service, please contact us at:
 
-• Email: legal@prolx.digital
-• Phone: +92 300 1234567
-• Address: Prolx Digital Agency, Karachi, Pakistan`,
+• Email: ${brand.email}
+• Address: PROLX (SMC-PRIVATE) LIMITED, Abbottabad, Pakistan`,
   },
 ];
 
-export default function TermsPage() {
-  return (
-    <div className="min-h-screen bg-white">
-      <ProlxNavbar />
-
-      {/* Hero */}
-      <section className="pt-28 pb-12 bg-[#F0FDFA]">
-        <div className="container mx-auto px-4">
-          <div className="flex items-center gap-2 text-sm text-[#64748B] mb-4">
-            <Link href="/" className="hover:text-[#0D9488]">
-              Home
-            </Link>
-            <ChevronRight size={14} />
-            <span className="text-[#0D9488]">Terms of Service</span>
-          </div>
-          <h1
-            className="text-5xl md:text-6xl font-extrabold text-[#0F172A] mb-4"
-            style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}
-          >
-            Terms of{" "}
-            <em
-              style={{
-                fontFamily: "'Fraunces', serif",
-                fontStyle: "italic",
-                color: "#0D9488",
-              }}
-            >
-              Service
-            </em>
-          </h1>
-          <p className="text-[#64748B] text-sm">
-            Last updated: <strong>December 15, 2024</strong>
-          </p>
-        </div>
-      </section>
-
-      {/* Content */}
-      <section className="py-16">
-        <div className="container mx-auto px-4">
-          <div className="grid lg:grid-cols-4 gap-10">
-            {/* Table of Contents */}
-            <aside className="hidden lg:block">
-              <div className="sticky top-24">
-                <h3
-                  className="text-sm font-bold text-[#0F172A] mb-4 uppercase tracking-wider"
-                  style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}
-                >
-                  Contents
-                </h3>
-                <nav className="space-y-2">
-                  {sections.map((s) => (
-                    <a
-                      key={s.id}
-                      href={`#${s.id}`}
-                      className="block text-sm text-[#64748B] hover:text-[#0D9488] transition-colors leading-relaxed"
-                    >
-                      {s.title}
-                    </a>
-                  ))}
-                </nav>
-              </div>
-            </aside>
-
-            {/* Main Content */}
-            <div className="lg:col-span-3 space-y-12">
-              <div className="bg-[#F0FDFA] border border-[#CCFBF1] rounded-2xl p-6">
-                <p className="text-sm text-[#64748B] leading-relaxed">
-                  Welcome to Prolx Digital Agency. These Terms of Service
-                  (&quot;Terms&quot;) govern your use of our website and
-                  services. By engaging with Prolx, you agree to these terms.
-                  Please read them carefully before using our services.
-                </p>
-              </div>
-
-              {sections.map((s) => (
-                <div key={s.id} id={s.id} className="scroll-mt-24">
-                  <h2
-                    className="text-2xl font-bold text-[#0F172A] mb-4"
-                    style={{
-                      fontFamily: "'Bricolage Grotesque', sans-serif",
-                    }}
-                  >
-                    {s.title}
-                  </h2>
-                  <div className="text-[#64748B] text-sm leading-relaxed whitespace-pre-line">
-                    {s.content}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <ProlxFooter />
-    </div>
-  );
-}
+export default function Page(){return <PublicPage section="Corporate" title="Terms of Service." intro="PROLX (SMC-PRIVATE) LIMITED"><div className="story">{sections.map(s=><section key={s.id} id={s.id}><h2>{s.title}</h2><p style={{whiteSpace:"pre-line"}}>{s.content}</p></section>)}</div></PublicPage>}

@@ -5,7 +5,11 @@ import { revalidatePath } from "next/cache";
 
 export async function getTestimonials(visibleOnly = true) {
   const supabase = await createClient();
-  let query = supabase.from("testimonials").select("*").order("display_order", { ascending: true });
+  let query = supabase
+    .from("testimonials")
+    .select("*")
+    .order("display_order", { ascending: true })
+    .order("created_at", { ascending: false });
   if (visibleOnly) {
     query = query.eq("is_visible", true);
   }

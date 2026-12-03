@@ -18,6 +18,8 @@ export async function createService(payload: any) {
   const { data, error } = await supabase.from("services").insert(payload).select().single();
   revalidatePath("/dashboard");
   revalidatePath("/services");
+  revalidatePath("/");
+  revalidatePath("/sitemap.xml");
   return { data, error };
 }
 
@@ -26,6 +28,8 @@ export async function updateService(id: string, payload: any) {
   const { data, error } = await supabase.from("services").update(payload).eq("id", id).select().single();
   revalidatePath("/dashboard");
   revalidatePath("/services");
+  revalidatePath("/");
+  revalidatePath("/sitemap.xml");
   return { data, error };
 }
 
@@ -34,5 +38,7 @@ export async function deleteService(id: string) {
   const { error } = await supabase.from("services").delete().eq("id", id);
   revalidatePath("/dashboard");
   revalidatePath("/services");
+  revalidatePath("/");
+  revalidatePath("/sitemap.xml");
   return { error };
 }

@@ -1,13 +1,11 @@
-import ProlxNavbar from "@/components/prolx-navbar";
-import ProlxFooter from "@/components/prolx-footer";
-import Link from "next/link";
-import { ChevronRight } from "lucide-react";
-
+import { PublicPage } from "@/components/brand-layout";
+import { brand, pageMeta } from "@/lib/brand";
+export const metadata=pageMeta("/privacy","Privacy Policy","How PROLX handles information in its website and services.");
 const sections = [
   {
     id: "info-collect",
     title: "1. Information We Collect",
-    content: `We collect information you provide directly to us, including when you fill out a contact form, subscribe to our newsletter, request a consultation, or apply for a position. This may include your name, email address, phone number, company name, project details, and any other information you choose to provide.
+    content: `We collect information you provide directly to us, including when you fill out a contact form, request a consultation, or apply for a position. This may include your name, email address, phone number, company name, project details, and any other information you choose to provide.
 
 We also automatically collect certain technical information when you visit our website, such as your IP address, browser type, device information, pages visited, and time spent on our site. This data is collected through cookies and similar technologies.`,
   },
@@ -68,7 +66,7 @@ We use the following third-party services:
 • Request data portability
 • Withdraw consent at any time
 
-To exercise any of these rights, please contact us at privacy@prolx.digital.`,
+To exercise any of these rights, please contact us at ${brand.email}.`,
   },
   {
     id: "children",
@@ -85,107 +83,9 @@ To exercise any of these rights, please contact us at privacy@prolx.digital.`,
     title: "10. Contact Us",
     content: `If you have any questions about this Privacy Policy, please contact us at:
 
-• Email: privacy@prolx.digital
-• Phone: +92 300 1234567
-• Address: Prolx Digital Agency, Karachi, Pakistan`,
+• Email: ${brand.email}
+• Address: PROLX (SMC-PRIVATE) LIMITED, Abbottabad, Pakistan`,
   },
 ];
 
-export default function PrivacyPolicyPage() {
-  return (
-    <div className="min-h-screen bg-white">
-      <ProlxNavbar />
-
-      {/* Hero */}
-      <section className="pt-28 pb-12 bg-[#F0FDFA]">
-        <div className="container mx-auto px-4">
-          <div className="flex items-center gap-2 text-sm text-[#64748B] mb-4">
-            <Link href="/" className="hover:text-[#0D9488]">
-              Home
-            </Link>
-            <ChevronRight size={14} />
-            <span className="text-[#0D9488]">Privacy Policy</span>
-          </div>
-          <h1
-            className="text-5xl md:text-6xl font-extrabold text-[#0F172A] mb-4"
-            style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}
-          >
-            Privacy{" "}
-            <em
-              style={{
-                fontFamily: "'Fraunces', serif",
-                fontStyle: "italic",
-                color: "#0D9488",
-              }}
-            >
-              Policy
-            </em>
-          </h1>
-          <p className="text-[#64748B] text-sm">
-            Last updated: <strong>December 15, 2024</strong>
-          </p>
-        </div>
-      </section>
-
-      {/* Content */}
-      <section className="py-16">
-        <div className="container mx-auto px-4">
-          <div className="grid lg:grid-cols-4 gap-10">
-            {/* Table of Contents */}
-            <aside className="hidden lg:block">
-              <div className="sticky top-24">
-                <h3
-                  className="text-sm font-bold text-[#0F172A] mb-4 uppercase tracking-wider"
-                  style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}
-                >
-                  Contents
-                </h3>
-                <nav className="space-y-2">
-                  {sections.map((s) => (
-                    <a
-                      key={s.id}
-                      href={`#${s.id}`}
-                      className="block text-sm text-[#64748B] hover:text-[#0D9488] transition-colors leading-relaxed"
-                    >
-                      {s.title}
-                    </a>
-                  ))}
-                </nav>
-              </div>
-            </aside>
-
-            {/* Main Content */}
-            <div className="lg:col-span-3 space-y-12">
-              <div className="bg-[#F0FDFA] border border-[#CCFBF1] rounded-2xl p-6">
-                <p className="text-sm text-[#64748B] leading-relaxed">
-                  At Prolx Digital Agency, we take your privacy seriously. This
-                  Privacy Policy explains how we collect, use, disclose, and
-                  safeguard your information when you visit our website or use
-                  our services. Please read this policy carefully.
-                </p>
-              </div>
-
-              {sections.map((s) => (
-                <div key={s.id} id={s.id} className="scroll-mt-24">
-                  <h2
-                    className="text-2xl font-bold text-[#0F172A] mb-4"
-                    style={{
-                      fontFamily: "'Bricolage Grotesque', sans-serif",
-                    }}
-                  >
-                    {s.title}
-                  </h2>
-                  <div className="text-[#64748B] text-sm leading-relaxed whitespace-pre-line">
-                    {s.content}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <ProlxFooter />
-    </div>
-  );
-}
+export default function Page(){return <PublicPage section="Corporate" title="Privacy Policy." intro="PROLX (SMC-PRIVATE) LIMITED"><div className="story">{sections.map(s=><section key={s.id} id={s.id}><h2>{s.title}</h2><p style={{whiteSpace:"pre-line"}}>{s.content}</p></section>)}</div></PublicPage>}

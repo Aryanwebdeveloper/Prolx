@@ -70,7 +70,25 @@ export async function updateProfile(userId: string, data: {
   return { error };
 }
 
+// Helper to verify active admin session before privileged actions
+async function requireAdmin() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return false;
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role, status")
+    .eq("id", user.id)
+    .single();
+  return profile?.role === "admin" && profile?.status === "active";
+}
+
 export async function deleteProfile(userId: string) {
+  if (!(await requireAdmin())) {
+    return { error: { message: "Unauthorized: admin access required." } };
+  }
   const supabaseAdmin = getAdminClient();
   // This cascades to certificates
   const { error } = await supabaseAdmin.auth.admin.deleteUser(userId);
@@ -79,6 +97,9 @@ export async function deleteProfile(userId: string) {
 }
 
 export async function adminResetUserPassword(userId: string, newPassword?: string) {
+  if (!(await requireAdmin())) {
+    return { error: { message: "Unauthorized: admin access required." } };
+  }
   const supabaseAdmin = getAdminClient();
   
   if (!newPassword || newPassword.length < 6) {
@@ -206,9 +227,9 @@ export async function verifyCertificate(certId: string) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("certificates")
-    .select("id, title, description, recipient_name, recipient_email, issue_date, expiry_date, status, issued_by, category, created_at, profiles(full_name)")
+    .select("id, title, description, recipient_name, issue_date, expiry_date, status, issued_by, category")
     .eq("id", certId.trim().toUpperCase())
-    .single();
+    .maybeSingle();
   return { data, error };
 }
 

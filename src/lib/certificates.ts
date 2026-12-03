@@ -10,8 +10,8 @@ export function generateCertificateId(): string {
 
 // Generate the verification URL for a certificate
 export function getCertVerificationUrl(certId: string, baseUrl?: string): string {
-  const base = baseUrl || (typeof window !== 'undefined' ? window.location.origin : 'https://prolx.digital');
-  return `${base}/certificates/${certId}`;
+  const base = baseUrl || 'https://prolx.cloud';
+  return `${base.replace(/\/$/, "")}/certificates/${encodeURIComponent(certId)}`;
 }
 
 // Format date for display

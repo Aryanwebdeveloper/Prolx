@@ -50,12 +50,7 @@ const navItems = [
   { icon: Settings, label: "Settings", id: "settings" },
 ];
 
-const statsCards = [
-  { label: "Total Visitors", value: "12,847", trend: "+18%", icon: Eye, color: "teal" },
-  { label: "Leads Received", value: "284", trend: "+12%", icon: Mail, color: "orange" },
-  { label: "Portfolio Views", value: "3,421", trend: "+24%", icon: TrendingUp, color: "blue" },
-  { label: "Blog Reads", value: "8,103", trend: "+31%", icon: BarChart3, color: "purple" },
-];
+const websiteSections = new Set(["services", "portfolio", "team", "blog", "testimonials", "pricing", "contact", "consultations", "careers", "settings"]);
 
 export default function AdminDashboard({ user }: { user: User }) {
   const [active, setActive] = useState("overview");
@@ -91,7 +86,8 @@ export default function AdminDashboard({ user }: { user: User }) {
         </div>
 
         <nav className="flex-1 py-4 overflow-y-auto">
-          {navItems.map(({ icon: Icon, label, id }) => (
+          <p className="px-5 py-2 text-xs font-medium text-slate-400">Administration</p>
+          {navItems.filter(({ id }) => !websiteSections.has(id)).map(({ icon: Icon, label, id }) => (
             <button
               key={id}
               onClick={() => { setActive(id); setSidebarOpen(false); }}
@@ -103,6 +99,13 @@ export default function AdminDashboard({ user }: { user: User }) {
             >
               <Icon size={18} />
               {label}
+            </button>
+          ))}
+          <p className="mt-3 border-t border-white/10 px-5 pb-2 pt-4 text-xs font-medium text-slate-400">Website CMS</p>
+          {navItems.filter(({ id }) => websiteSections.has(id)).map(({ icon: Icon, label, id }) => (
+            <button key={id} onClick={() => { setActive(id); setSidebarOpen(false); }} aria-current={active === id ? "page" : undefined}
+              className={`flex w-full items-center gap-3 px-5 py-3 text-sm ${active === id ? "bg-[#0D9488] text-white" : "text-slate-400 hover:bg-white/5 hover:text-white"}`}>
+              <Icon size={18} aria-hidden="true" />{label}
             </button>
           ))}
         </nav>

@@ -12,7 +12,7 @@ export async function getBlogPosts(options?: { category?: string; publishedOnly?
   }
   
   if (options?.publishedOnly) {
-    query = query.eq("status", "Published");
+    query = query.eq("status", "Published").or(`published_at.is.null,published_at.lte.${new Date().toISOString()}`);
   }
 
   const { data, error } = await query;
@@ -25,7 +25,9 @@ export async function getBlogPost(slug: string) {
     .from("blog_posts")
     .select("*")
     .eq("slug", slug)
-    .single();
+    .eq("status", "Published")
+    .or(`published_at.is.null,published_at.lte.${new Date().toISOString()}`)
+    .maybeSingle();
   return { data, error };
 }
 
@@ -38,21 +40,26 @@ export async function createBlogPost(payload: {
   author_name?: string;
   featured_image_url?: string;
   status: "Draft" | "Published" | "Scheduled";
+  scheduled_at?: string | null;
   featured?: boolean;
   read_time?: string;
   tags?: string;
   meta_title?: string;
   meta_description?: string;
 }) {
+  if (payload.status === "Scheduled" && !validSchedule(payload.scheduled_at)) {
+    return { data: null, error: { message: "Choose a future publication date and time." } };
+  }
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
   const { data, error } = await supabase
     .from("blog_posts")
     .insert({
-      author_id: user?.id,
-      published_at: payload.status === 'Published' ? new Date().toISOString() : null,
       ...payload,
+      author_id: user?.id,
+      scheduled_at: payload.status === "Scheduled" ? payload.scheduled_at : null,
+      published_at: payload.status === "Published" ? new Date().toISOString() : null,
     })
     .select()
     .single();
@@ -69,6 +76,8 @@ export async function createBlogPost(payload: {
 
   revalidatePath("/dashboard");
   revalidatePath("/blog");
+  revalidatePath("/");
+  revalidatePath("/sitemap.xml");
   return { data, error };
 }
 
@@ -81,18 +90,26 @@ export async function updateBlogPost(id: string, payload: Partial<{
   author_name: string;
   featured_image_url: string;
   status: "Draft" | "Published" | "Scheduled";
+  scheduled_at: string | null;
   featured: boolean;
   read_time: string;
   tags: string;
   meta_title: string;
   meta_description: string;
 }>) {
+  if (payload.status === "Scheduled" && !validSchedule(payload.scheduled_at)) {
+    return { data: null, error: { message: "Choose a future publication date and time." } };
+  }
   const supabase = await createClient();
-  
-  // If changing to published, set published_at
-  const updateData = { ...payload } as any;
-  if (payload.status === 'Published') {
-    updateData.published_at = new Date().toISOString();
+
+  const updateData: Record<string, unknown> = { ...payload };
+  if (payload.status !== undefined) {
+    updateData.scheduled_at = payload.status === "Scheduled" ? payload.scheduled_at : null;
+    if (payload.status === "Published") {
+      const { data: existing, error } = await supabase.from("blog_posts").select("status, published_at").eq("id", id).single();
+      if (error) return { data: null, error };
+      updateData.published_at = existing.status === "Published" ? existing.published_at : new Date().toISOString();
+    }
   }
   
   const { data, error } = await supabase
@@ -104,7 +121,13 @@ export async function updateBlogPost(id: string, payload: Partial<{
 
   revalidatePath("/dashboard");
   revalidatePath("/blog");
+  revalidatePath("/");
+  revalidatePath("/sitemap.xml");
   return { data, error };
+}
+
+function validSchedule(value?: string | null) {
+  return !!value && Date.parse(value) > Date.now();
 }
 
 export async function deleteBlogPost(id: string) {
@@ -116,5 +139,7 @@ export async function deleteBlogPost(id: string) {
     
   revalidatePath("/dashboard");
   revalidatePath("/blog");
+  revalidatePath("/");
+  revalidatePath("/sitemap.xml");
   return { error };
 }

@@ -1,0 +1,2 @@
+import {PublicPage,Action} from "@/components/brand-layout";import {More} from "@/components/public-content";
+export default function Missing(){return <PublicPage title="Page not found." section="404" intro="This address may have changed, or the page may no longer be published."><div className="actions"><Action href="/">Back to home</Action><More href="/support">Contact support</More></div></PublicPage>}

@@ -1,233 +1,177 @@
-import ProlxNavbar from "@/components/prolx-navbar";
-import ProlxFooter from "@/components/prolx-footer";
 import Link from "next/link";
-import {
-  Globe, Code2, Smartphone, Palette, PenTool, Layers,
-  ShoppingBag, Box, Search, BarChart2, Cloud, Settings, ChevronRight,
-} from "lucide-react";
+import { ArrowRight, ArrowUpRight, Layers } from "lucide-react";
+import { PublicPage } from "@/components/brand-layout";
+import { getServices } from "../services-actions";
+import { mergeWithCatalog } from "@/lib/solutions-catalog";
+import { pageMeta } from "@/lib/brand";
 
-const services = [
-  {
-    icon: Globe,
-    title: "Website Development",
-    category: "Development",
-    desc: "We craft blazing-fast, SEO-ready websites that convert visitors into loyal customers. Built with Next.js, React, and performance-first principles — your site will score high on Core Web Vitals and look stunning across every device.",
-    benefits: ["SEO-optimized from day one", "Mobile-first responsive design", "PageSpeed 90+ guaranteed", "CMS integration available"],
-    techs: ["Next.js", "React", "TypeScript", "Tailwind CSS", "Supabase"],
-  },
-  {
-    icon: Code2,
-    title: "Custom Web Apps",
-    category: "Development",
-    desc: "Need a unique digital product? We architect and build scalable web applications tailored to your exact business requirements — from internal tools to complex SaaS platforms with sophisticated workflows.",
-    benefits: ["Custom business logic", "Role-based access control", "API integrations", "Real-time features"],
-    techs: ["Next.js", "Node.js", "PostgreSQL", "Redis", "Docker"],
-  },
-  {
-    icon: Smartphone,
-    title: "Mobile App Development",
-    category: "Mobile",
-    desc: "Reach your audience on iOS and Android with polished, performant mobile applications. We specialize in cross-platform development with React Native and Flutter, delivering native-quality experiences efficiently.",
-    benefits: ["iOS & Android coverage", "Offline functionality", "Push notifications", "App Store optimization"],
-    techs: ["React Native", "Flutter", "Firebase", "Supabase", "Expo"],
-  },
-  {
-    icon: Palette,
-    title: "UI/UX Design",
-    category: "Design",
-    desc: "Great products start with great design. Our UX process blends user research, information architecture, and pixel-perfect visual design to create interfaces that feel intuitive, beautiful, and conversion-optimized.",
-    benefits: ["User research & testing", "Figma prototypes", "Design system creation", "Accessibility compliant"],
-    techs: ["Figma", "Framer", "Principle", "Adobe XD", "Maze"],
-  },
-  {
-    icon: PenTool,
-    title: "Graphic Design",
-    category: "Design",
-    desc: "From social media assets to print-ready marketing materials — our graphic design team creates compelling visuals that capture attention and communicate your brand story with clarity and impact.",
-    benefits: ["Social media kits", "Print-ready files", "Consistent brand voice", "Multiple format delivery"],
-    techs: ["Illustrator", "Photoshop", "After Effects", "InDesign", "Canva Pro"],
-  },
-  {
-    icon: Layers,
-    title: "Branding",
-    category: "Design",
-    desc: "A strong brand is your most valuable business asset. We create comprehensive brand identity systems — from logo and color palette to typography and brand guidelines — that position you as a premium player in your market.",
-    benefits: ["Logo & identity design", "Brand guidelines book", "Color & typography system", "Brand voice development"],
-    techs: ["Illustrator", "Figma", "Photoshop", "Fontlab", "Adobe CC"],
-  },
-  {
-    icon: ShoppingBag,
-    title: "E-commerce Development",
-    category: "Development",
-    desc: "Launch a high-converting online store that drives sales at scale. We build custom e-commerce experiences on Shopify, WooCommerce, or fully bespoke platforms with checkout optimization and inventory management built in.",
-    benefits: ["Conversion-optimized checkout", "Inventory management", "Multi-currency support", "Analytics integration"],
-    techs: ["Shopify", "WooCommerce", "Next.js", "Stripe", "Klaviyo"],
-  },
-  {
-    icon: Box,
-    title: "SaaS Development",
-    category: "Development",
-    desc: "Turn your idea into a revenue-generating SaaS product. We handle everything from MVP to enterprise scale — authentication, subscription billing, multi-tenancy, analytics dashboards, and scalable infrastructure.",
-    benefits: ["Multi-tenant architecture", "Subscription billing", "Admin dashboards", "Scalable infrastructure"],
-    techs: ["Next.js", "Prisma", "Stripe", "AWS", "Supabase"],
-  },
-  {
-    icon: Search,
-    title: "SEO Optimization",
-    category: "Marketing",
-    desc: "Climb to page one and stay there. Our technical and content SEO strategies cover everything from site audits and Core Web Vitals to keyword strategy, link building, and schema markup — driving sustainable organic growth.",
-    benefits: ["Technical SEO audits", "Keyword strategy", "Content optimization", "Link building campaigns"],
-    techs: ["Ahrefs", "SEMrush", "Google Search Console", "Screaming Frog", "Schema.org"],
-  },
-  {
-    icon: BarChart2,
-    title: "Digital Marketing",
-    category: "Marketing",
-    desc: "Data-driven campaigns that deliver measurable ROI. From Google Ads and Meta to email marketing and social media management — we plan, execute, and optimize campaigns that turn spend into revenue.",
-    benefits: ["Paid search & social", "Email marketing automation", "Conversion rate optimization", "Monthly performance reports"],
-    techs: ["Google Ads", "Meta Ads", "Klaviyo", "HubSpot", "GA4"],
-  },
-  {
-    icon: Cloud,
-    title: "Cloud Solutions",
-    category: "Infrastructure",
-    desc: "Future-proof your infrastructure with cloud-native architecture. We design, deploy, and manage scalable cloud environments on AWS, GCP, and Azure — with CI/CD pipelines, monitoring, and DevOps best practices built in.",
-    benefits: ["AWS / GCP / Azure", "CI/CD pipeline setup", "Infrastructure as code", "24/7 monitoring"],
-    techs: ["AWS", "GCP", "Docker", "Kubernetes", "Terraform"],
-  },
-  {
-    icon: Settings,
-    title: "Website Maintenance",
-    category: "Support",
-    desc: "Keep your website fast, secure, and up-to-date without lifting a finger. Our maintenance plans cover security monitoring, plugin updates, performance optimization, content updates, and monthly health reports.",
-    benefits: ["Security monitoring", "Regular backups", "Performance optimization", "Content updates"],
-    techs: ["WordPress", "Next.js", "Cloudflare", "Sentry", "UptimeRobot"],
-  },
-];
+export const metadata = pageMeta(
+  "/services",
+  "Technology Solutions & Services",
+  "Explore custom business software, SaaS platforms, web and mobile apps, UI/UX design, e-commerce, and automation solutions from PROLX."
+);
 
-const categories = ["All", "Development", "Design", "Marketing", "Infrastructure", "Support"];
+export default async function ServicesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string; group?: string }>;
+}) {
+  const { category, group } = await searchParams;
+  const { data } = await getServices(true);
+  const allSolutions = mergeWithCatalog(data);
 
-export default function ServicesPage() {
-  return (
-    <div className="min-h-screen bg-white">
-      <ProlxNavbar />
+  const categories = Array.from(new Set(allSolutions.map((s) => s.category).filter(Boolean)));
+  const selected = allSolutions.filter(
+    (s) => (!category || s.category === category) && (!group || s.group === group)
+  );
 
-      {/* Hero */}
-      <section className="pt-28 pb-16 bg-[#F0FDFA]">
-        <div className="container mx-auto px-4">
-          <div className="flex items-center gap-2 text-sm text-[#64748B] mb-4">
-            <Link href="/" className="hover:text-[#0D9488]">Home</Link>
-            <ChevronRight size={14} />
-            <span className="text-[#0D9488]">Services</span>
-          </div>
-          <h1
-            className="text-5xl md:text-6xl font-extrabold text-[#0F172A] mb-4"
-            style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}
-          >
-            Our{" "}
-            <em
-              style={{ fontFamily: "'Fraunces', serif", fontStyle: "italic", color: "#0D9488" }}
-            >
-              Services
-            </em>
-          </h1>
-          <p className="text-[#64748B] text-lg max-w-2xl">
-            End-to-end digital services crafted to help startups, SMBs, and enterprises build, 
-            grow, and scale their digital presence.
-          </p>
-        </div>
-      </section>
+  const softwareList = selected.filter((s) => s.group === "Software & Technology");
+  const creativeList = selected.filter((s) => s.group === "Creative & Digital");
 
-      {/* Services Grid */}
-      <section className="py-20">
-        <div className="container mx-auto px-4">
-          <div className="grid md:grid-cols-2 gap-8">
-            {services.map(({ icon: Icon, title, category, desc, benefits, techs }) => (
-              <div
-                key={title}
-                className="bg-white rounded-2xl border border-[#E2E8F0] hover:border-[#2DD4BF] hover:shadow-xl transition-all duration-300 overflow-hidden group"
-              >
-                <div className="p-8">
-                  <div className="flex items-start justify-between mb-4">
-                    <div className="w-14 h-14 rounded-2xl bg-[#F0FDFA] flex items-center justify-center group-hover:bg-[#CCFBF1] transition-colors">
-                      <Icon size={26} className="text-[#0D9488]" />
-                    </div>
-                    <span className="text-xs font-mono bg-[#F0FDFA] text-[#0D9488] px-3 py-1 rounded-full">
-                      {category}
-                    </span>
-                  </div>
+  const renderCards = (items: typeof selected) => (
+    <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+      {items.map((s) => (
+        <article
+          key={s.slug}
+          className="group flex flex-col justify-between rounded-2xl border border-[#DFE8E7] bg-white p-6 shadow-xs transition-all hover:-translate-y-0.5 hover:border-[#007068] hover:shadow-lg"
+        >
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="rounded-full bg-[#EAF5F3] px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#007068]">
+                {s.category}
+              </span>
+              <Layers size={15} className="text-[#52696B] group-hover:text-[#007068]" />
+            </div>
 
-                  <h3
-                    className="text-2xl font-bold text-[#0F172A] mb-3"
-                    style={{ fontFamily: "'Fraunces', serif" }}
+            <h3 className="mt-3 text-xl font-semibold tracking-[-0.025em] text-[#101B1D] group-hover:text-[#007068]">
+              <Link href={`/services/${s.slug}`}>{s.name}</Link>
+            </h3>
+
+            <p className="mt-2 text-sm leading-relaxed text-[#52696B]">{s.shortDesc}</p>
+
+            {s.highlights.length > 0 && (
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {s.highlights.slice(0, 4).map((h) => (
+                  <span
+                    key={h}
+                    className="rounded-md border border-[#DFE8E7] bg-[#F5F8F8] px-2 py-0.5 text-[11px] text-[#52696B]"
                   >
-                    {title}
-                  </h3>
-                  <p className="text-[#64748B] text-sm leading-relaxed mb-5">{desc}</p>
-
-                  {/* Benefits */}
-                  <div className="mb-5">
-                    <p className="text-xs font-semibold text-[#0F172A] uppercase tracking-wider mb-3">
-                      Key Benefits
-                    </p>
-                    <ul className="grid grid-cols-2 gap-1.5">
-                      {benefits.map((b) => (
-                        <li key={b} className="flex items-center gap-1.5 text-xs text-[#64748B]">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#0D9488] shrink-0" />
-                          {b}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  {/* Tech tags */}
-                  <div className="flex flex-wrap gap-2 mb-6">
-                    {techs.map((t) => (
-                      <span
-                        key={t}
-                        className="text-xs font-mono bg-[#F8FAFC] border border-[#E2E8F0] text-[#64748B] px-2.5 py-1 rounded-lg"
-                      >
-                        {t}
-                      </span>
-                    ))}
-                  </div>
-
-                  <Link
-                    href="/contact"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0D9488] hover:bg-[#0F766E] text-white text-sm font-semibold rounded-lg transition-all"
-                  >
-                    Get a Quote
-                    <ChevronRight size={14} />
-                  </Link>
-                </div>
+                    {h}
+                  </span>
+                ))}
               </div>
-            ))}
+            )}
           </div>
-        </div>
-      </section>
 
-      {/* CTA */}
-      <section className="py-20 bg-[#F0FDFA]">
-        <div className="container mx-auto px-4 text-center">
-          <h2
-            className="text-4xl font-bold text-[#0F172A] mb-4"
-            style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}
-          >
-            Not sure which service fits your needs?
-          </h2>
-          <p className="text-[#64748B] text-lg mb-8">
-            Book a free 30-minute consultation and we&apos;ll map out the perfect solution.
-          </p>
-          <Link
-            href="/contact"
-            className="inline-flex items-center gap-2 px-8 py-4 bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold rounded-xl transition-all text-lg"
-          >
-            Book Free Consultation
-          </Link>
-        </div>
-      </section>
-
-      <ProlxFooter />
+          <div className="mt-6 border-t border-[#DFE8E7] pt-4">
+            <Link
+              href={`/services/${s.slug}`}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#007068] hover:underline"
+            >
+              Explore solution
+              <ArrowUpRight size={15} />
+            </Link>
+          </div>
+        </article>
+      ))}
     </div>
+  );
+
+  return (
+    <PublicPage
+      section="Solutions"
+      title="Technology solutions for ambitious businesses."
+      intro="From custom business systems and SaaS platforms to high-trust websites and brand design—explore the capabilities PROLX delivers."
+    >
+      <div className="space-y-12">
+        {/* Filter Bar */}
+        <form className="filters">
+          <label>
+            Practice Group
+            <select name="group" defaultValue={group || ""}>
+              <option value="">All groups</option>
+              <option value="Software & Technology">Software &amp; Technology</option>
+              <option value="Creative & Digital">Creative &amp; Digital</option>
+            </select>
+          </label>
+          <label>
+            Capability Area
+            <select name="category" defaultValue={category || ""}>
+              <option value="">All capabilities</option>
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" className="action">
+            Apply Filter
+          </button>
+          {(category || group) && (
+            <Link href="/services" className="text-link">
+              Clear filters
+            </Link>
+          )}
+        </form>
+
+        {softwareList.length > 0 && (
+          <section className="space-y-5">
+            <div className="border-b border-[#DFE8E7] pb-3">
+              <span className="kicker">Engineering &amp; Systems</span>
+              <h2 className="mt-1 text-2xl font-semibold text-[#101B1D]">
+                Software &amp; Technology
+              </h2>
+            </div>
+            {renderCards(softwareList)}
+          </section>
+        )}
+
+        {creativeList.length > 0 && (
+          <section className="space-y-5">
+            <div className="border-b border-[#DFE8E7] pb-3">
+              <span className="kicker">Design, Web &amp; Growth</span>
+              <h2 className="mt-1 text-2xl font-semibold text-[#101B1D]">
+                Creative &amp; Digital
+              </h2>
+            </div>
+            {renderCards(creativeList)}
+          </section>
+        )}
+
+        {selected.length === 0 && (
+          <div className="notice">
+            <p>No capabilities matched your selected filters.</p>
+            <Link href="/services" className="text-link">
+              View all solutions
+            </Link>
+          </div>
+        )}
+
+        {/* Conversion Callout */}
+        <section className="rounded-3xl border border-[#DFE8E7] bg-[#101B1D] p-7 sm:p-10 text-white flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#7FD3C9]">
+              Not sure which solution fits?
+            </span>
+            <h2 className="mt-1.5 text-2xl font-semibold">
+              Discuss your workflow in a free discovery call.
+            </h2>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/book-consultation" className="action">
+              Book Free Call
+              <ArrowRight size={15} />
+            </Link>
+            <Link
+              href="/contact"
+              className="inline-flex min-h-[46px] items-center rounded-xl border border-white/20 px-5 text-sm font-semibold text-white hover:bg-white/10"
+            >
+              Send Inquiry
+            </Link>
+          </div>
+        </section>
+      </div>
+    </PublicPage>
   );
 }

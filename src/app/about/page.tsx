@@ -1,228 +1,302 @@
-import ProlxNavbar from "@/components/prolx-navbar";
-import ProlxFooter from "@/components/prolx-footer";
 import Link from "next/link";
-import Image from "next/image";
-import { ChevronRight, Award, Users, Globe, Rocket } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Building2,
+  Calendar,
+  Code2,
+  Compass,
+  HeartHandshake,
+  Layers,
+  MapPin,
+  ShieldCheck,
+  Target,
+} from "lucide-react";
+import { PublicPage } from "@/components/brand-layout";
+import TeamShowcase from "@/components/home/team-showcase";
+import { getTeamMembers } from "../team-actions";
+import { brand, pageMeta } from "@/lib/brand";
 
-const milestones = [
-  { year: "Jan 2026", title: "Founded", desc: "Prolx was founded in Abbottabad, Pakistan, starting our journey with a small, elite team of innovators." },
-  { year: "Feb 2026", title: "Seed Funding & Web Apps", desc: "Won seed money in BIC AUST and delivered our first 2 client web applications with high quality." },
-  { year: "Mar 2026", title: "Rapid Growth & Excellence", desc: "Completed 15+ projects in 3 months, showcasing speed and technical excellence using Next.js & modern tools." },
-];
+export const metadata = pageMeta(
+  "/about",
+  "About PROLX",
+  "Learn about PROLX (SMC-PRIVATE) LIMITED—our mission, incorporation milestone, leadership, and engineering studio in Abbottabad."
+);
 
-const values = [
-  { icon: Rocket, title: "Innovation First", desc: "We stay ahead of technology trends so our clients always receive future-proof solutions." },
-  { icon: Users, title: "Client Partnership", desc: "We don't just deliver projects — we build long-term partnerships anchored in mutual success." },
-  { icon: Award, title: "Quality Without Compromise", desc: "Every line of code, every pixel, every word is crafted to the highest professional standard." },
-];
+export default async function AboutPage() {
+  const { data: teamRows } = await getTeamMembers(true);
+  const leadership = (teamRows || []).filter(
+    (m) =>
+      m.full_name?.trim() &&
+      m.role?.trim() &&
+      (m.department || "").toLowerCase() === "leadership"
+  );
 
-export default function AboutPage() {
   return (
-    <div className="min-h-screen bg-white">
-      <ProlxNavbar />
-
-      {/* Hero */}
-      <section className="pt-28 pb-16 bg-[#F0FDFA]">
-        <div className="container mx-auto px-4">
-          <div className="flex items-center gap-2 text-sm text-[#64748B] mb-4">
-            <Link href="/" className="hover:text-[#0D9488]">Home</Link>
-            <ChevronRight size={14} />
-            <span className="text-[#0D9488]">About Us</span>
+    <PublicPage
+      section="About Us"
+      title="Built with ambition. Driven by engineering."
+      intro="PROLX is a software development and technology company focused on building practical digital solutions for businesses—combining thoughtful design, modern engineering, and operational clarity."
+    >
+      <div className="space-y-16">
+        {/* 1 & 2. Company Introduction & Corporate Mission */}
+        <section className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+          <div className="space-y-5 lg:col-span-7">
+            <span className="kicker">01 · Company Introduction</span>
+            <h2 className="text-3xl font-semibold tracking-[-0.035em] text-[#101B1D] sm:text-4xl">
+              Technology, Products, and Solutions built around real business needs.
+            </h2>
+            <p className="text-base leading-relaxed text-[#52696B]">
+              {brand.legal} (marketed as {brand.name}) brings together software engineers,
+              product designers, and digital specialists to transform business requirements into
+              dependable software platforms.
+            </p>
+            <p className="text-sm leading-relaxed text-[#52696B]">
+              Rather than treating software as isolated pages or generic templates, we study
+              how organizations manage customers, inventory, orders, staff workflows, and
+              reporting—then engineer tailored systems designed to grow with them.
+            </p>
           </div>
-          <div className="grid lg:grid-cols-2 gap-12 items-center">
+
+          <div className="rounded-3xl border border-[#bfe0da] bg-[#EAF5F3]/60 p-7 lg:col-span-5">
+            <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#007068]">
+              <Target size={14} />
+              02 · Corporate Mission
+            </span>
+            <h3 className="mt-3 text-xl font-semibold text-[#101B1D]">
+              Practical engineering that creates measurable operational clarity.
+            </h3>
+            <p className="mt-2.5 text-sm leading-relaxed text-[#52696B]">
+              Our mission is to help startups, growing SMEs, and established enterprises replace
+              fragmented manual workflows with structured, reliable, and well-crafted software.
+            </p>
+          </div>
+        </section>
+
+        {/* 3. Vision & Values */}
+        <section>
+          <span className="kicker">03 · Vision &amp; Values</span>
+          <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-[#101B1D] sm:text-3xl">
+            Principles behind every product we ship.
+          </h2>
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                icon: Compass,
+                title: "Clarity Before Code",
+                desc: "We align on workflows, user roles, and edge cases before committing architecture.",
+              },
+              {
+                icon: Code2,
+                title: "Maintainable Engineering",
+                desc: "Type-safe codebases, clean schemas, and accessible interfaces built to last.",
+              },
+              {
+                icon: ShieldCheck,
+                title: "Honest Representation",
+                desc: "We distinguish concept studies from delivered client work and back claims with evidence.",
+              },
+              {
+                icon: HeartHandshake,
+                title: "Long-Term Partnership",
+                desc: "Collaborative milestones, clear handover, and dependable post-launch care.",
+              },
+            ].map(({ icon: Icon, title, desc }) => (
+              <div
+                key={title}
+                className="rounded-2xl border border-[#DFE8E7] bg-white p-5 shadow-2xs"
+              >
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EAF5F3] text-[#007068]">
+                  <Icon size={18} />
+                </span>
+                <h3 className="mt-4 text-base font-semibold text-[#101B1D]">{title}</h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#52696B]">{desc}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* 4. Business Capabilities */}
+        <section className="rounded-3xl border border-[#DFE8E7] bg-[#F5F8F8] p-7 sm:p-10">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h1
-                className="text-5xl md:text-6xl font-extrabold text-[#0F172A] mb-6"
-                style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}
-              >
-                We&apos;re Prolx —{" "}
-                <em
-                  style={{ fontFamily: "'Fraunces', serif", fontStyle: "italic", color: "#0D9488" }}
-                >
-                  Your Digital Growth Partner
-                </em>
-              </h1>
-              <p className="text-[#64748B] text-lg leading-relaxed">
-                Founded in early 2026 in Abbottabad, Pakistan, Prolx has rapidly grown 
-                from a bold vision into a results-driven digital agency. In just three 
-                months, we&apos;ve secured seed funding and delivered exceptional value 
-                to local and international clients through innovative technology.
-              </p>
+              <span className="kicker">04 · Business Capabilities</span>
+              <h2 className="mt-2 text-2xl font-semibold text-[#101B1D] sm:text-3xl">
+                End-to-end software &amp; digital execution.
+              </h2>
             </div>
-            <div className="relative h-80">
-              <Image
-                src="https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=800&q=80"
-                alt="Prolx Team"
-                fill
-                className="object-cover rounded-2xl"
-              />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Mission Vision Values */}
-      <section className="py-20 bg-white">
-        <div className="container mx-auto px-4">
-          <div className="text-center mb-12">
-            <h2
-              className="text-4xl font-bold text-[#0F172A]"
-              style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}
-            >
-              Mission, Vision & Values
-            </h2>
-          </div>
-          <div className="grid md:grid-cols-3 gap-6 mb-12">
-            {[
-              { label: "Our Mission", text: "To democratize access to premium digital solutions, helping businesses of every size compete effectively in the digital economy." },
-              { label: "Our Vision", text: "To become the most trusted digital agency for growth-focused companies across South Asia, the Middle East, and beyond." },
-            ].map(({ label, text }) => (
-              <div key={label} className="bg-[#F0FDFA] rounded-2xl p-8 border border-[#CCFBF1]">
-                <h3
-                  className="text-xl font-bold text-[#0D9488] mb-3"
-                  style={{ fontFamily: "'Fraunces', serif" }}
-                >
-                  {label}
-                </h3>
-                <p className="text-[#64748B] text-sm leading-relaxed">{text}</p>
-              </div>
-            ))}
-            <div className="bg-[#0D9488] rounded-2xl p-8">
-              <h3
-                className="text-xl font-bold text-white mb-3"
-                style={{ fontFamily: "'Fraunces', serif" }}
-              >
-                Our Values
-              </h3>
-              <ul className="space-y-2">
-                {["Transparency", "Excellence", "Innovation", "Integrity", "Impact"].map((v) => (
-                  <li key={v} className="flex items-center gap-2 text-teal-100 text-sm">
-                    <span className="w-1.5 h-1.5 rounded-full bg-teal-200" />
-                    {v}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          {/* Value cards */}
-          <div className="grid md:grid-cols-3 gap-6">
-            {values.map(({ icon: Icon, title, desc }) => (
-              <div key={title} className="flex gap-4 p-6 bg-[#F8FAFC] rounded-2xl border border-[#E2E8F0]">
-                <div className="w-12 h-12 rounded-xl bg-[#CCFBF1] flex items-center justify-center shrink-0">
-                  <Icon size={22} className="text-[#0D9488]" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-[#0F172A] mb-1" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>{title}</h4>
-                  <p className="text-sm text-[#64748B]">{desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Timeline */}
-      <section className="py-20 bg-[#F0FDFA]">
-        <div className="container mx-auto px-4">
-          <div className="text-center mb-12">
-            <h2
-              className="text-4xl font-bold text-[#0F172A]"
-              style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}
-            >
-              Our{" "}
-              <em style={{ fontFamily: "'Fraunces', serif", fontStyle: "italic", color: "#0D9488" }}>
-                Journey
-              </em>
-            </h2>
-          </div>
-          <div className="relative">
-            <div className="hidden md:block absolute left-1/2 -translate-x-0.5 top-0 bottom-0 w-0.5 bg-[#CCFBF1]" />
-            <div className="space-y-8">
-              {milestones.map(({ year, title, desc }, i) => (
-                <div key={`${year}-${i}`} className={`flex gap-6 md:gap-0 items-start ${i % 2 === 0 ? "md:flex-row" : "md:flex-row-reverse"}`}>
-                  <div className={`hidden md:block flex-1 ${i % 2 === 0 ? "text-right pr-12" : "pl-12"}`}>
-                    <div className="text-[#0D9488] font-mono font-bold text-lg">{year}</div>
-                    <h4 className="font-bold text-[#0F172A]" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>{title}</h4>
-                    <p className="text-sm text-[#64748B]">{desc}</p>
-                  </div>
-                  <div className="hidden md:flex w-10 h-10 rounded-full bg-[#0D9488] text-white shrink-0 items-center justify-center text-xs font-bold relative z-10">
-                    {i === milestones.length - 1 ? (
-                      <svg viewBox="0 0 128 128" width="20" height="20" fill="currentColor">
-                        <path d="M64 0C28.7 0 0 28.7 0 64s28.7 64 64 64 64-28.7 64-64S99.3 0 64 0zm0 120C33.1 120 8 94.9 8 64S33.1 8 64 8s56 25.1 56 56-25.1 56-56 56z"/><path d="M101.3 101.3L50.5 35.5V101h-8.8V27h8.8l50.8 65.8V27h8.8v74.3z"/>
-                      </svg>
-                    ) : (
-                      i + 1
-                    )}
-                  </div>
-                  <div className="flex-1 md:hidden">
-                    <div className="flex items-center gap-3 mb-1">
-                      <div className="w-10 h-10 rounded-full bg-[#0D9488] text-white shrink-0 flex items-center justify-center text-xs font-bold">
-                        {i === milestones.length - 1 ? (
-                          <svg viewBox="0 0 128 128" width="16" height="16" fill="currentColor">
-                            <path d="M64 0C28.7 0 0 28.7 0 64s28.7 64 64 64 64-28.7 64-64S99.3 0 64 0zm0 120C33.1 120 8 94.9 8 64S33.1 8 64 8s56 25.1 56 56-25.1 56-56 56z"/><path d="M101.3 101.3L50.5 35.5V101h-8.8V27h8.8l50.8 65.8V27h8.8v74.3z"/>
-                          </svg>
-                        ) : (
-                          i + 1
-                        )}
-                      </div>
-                      <div className="text-[#0D9488] font-mono font-bold text-sm">{year}</div>
-                    </div>
-                    <h4 className="font-bold text-[#0F172A]">{title}</h4>
-                    <p className="text-sm text-[#64748B]">{desc}</p>
-                  </div>
-                  <div className={`hidden md:block flex-1 ${i % 2 === 0 ? "pl-12" : "pr-12"}`} />
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Team Preview */}
-      <section className="py-20 bg-[#F8FAFC]">
-        <div className="container mx-auto px-4">
-          <div className="text-center mb-12">
-            <h2
-              className="text-4xl font-bold text-[#0F172A]"
-              style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}
-            >
-              Meet the{" "}
-              <em style={{ fontFamily: "'Fraunces', serif", fontStyle: "italic", color: "#0D9488" }}>
-                Team
-              </em>
-            </h2>
-            <p className="text-[#64748B] mt-2">The talented people behind every Prolx project.</p>
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 max-w-4xl mx-auto">
-            {[
-              { name: "Zain Ahmad", role: "CEO", img: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&q=80" },
-              { name: "Sara Malik", role: "CTO", img: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&q=80" },
-              { name: "Fatima Shah", role: "Lead Designer", img: "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=200&q=80" },
-              { name: "Hassan Ali", role: "Lead Engineer", img: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&q=80" },
-            ].map((m) => (
-              <div key={m.name} className="text-center group">
-                <div className="relative w-24 h-24 mx-auto mb-3 rounded-full overflow-hidden border-2 border-[#E2E8F0] group-hover:border-[#0D9488] transition-colors">
-                  <Image src={m.img} alt={m.name} fill className="object-cover" />
-                </div>
-                <h4 className="font-bold text-[#0F172A] text-sm" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>{m.name}</h4>
-                <p className="text-xs text-[#64748B]">{m.role}</p>
-              </div>
-            ))}
-          </div>
-          <div className="text-center mt-10">
-            <Link
-              href="/team"
-              className="inline-flex items-center gap-2 px-6 py-3 bg-[#0D9488] text-white rounded-xl font-semibold hover:bg-[#0F766E] transition-all text-sm"
-            >
-              View Full Team
-              <ChevronRight size={16} />
+            <Link href="/services" className="text-link">
+              Explore all capabilities <ArrowRight size={15} />
             </Link>
           </div>
-        </div>
-      </section>
+          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              "Custom Business Software (ERP, CRM, POS)",
+              "Multi-Tenant SaaS Platforms",
+              "Web, Mobile & Desktop Applications",
+              "AI & Workflow Automation",
+              "UI/UX & Product Design",
+              "E-commerce, WordPress & Shopify",
+              "Branding & Graphic Design",
+              "Technical SEO & Cloud Maintenance",
+            ].map((cap) => (
+              <div
+                key={cap}
+                className="flex items-center gap-2.5 rounded-xl border border-[#DFE8E7] bg-white px-4 py-3 text-xs font-semibold text-[#101B1D]"
+              >
+                <Layers size={14} className="shrink-0 text-[#007068]" />
+                <span>{cap}</span>
+              </div>
+            ))}
+          </div>
+        </section>
 
-      <ProlxFooter />
-    </div>
+        {/* 5, 6 & 7. Journey, Nov 5 2026 Incorporation Milestone & Registration Card */}
+        <section className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+          <div className="space-y-4 lg:col-span-6">
+            <span className="kicker">05–06 · Company Journey &amp; Incorporation</span>
+            <h2 className="text-2xl font-semibold text-[#101B1D] sm:text-3xl">
+              From studio deliveries to formal incorporation.
+            </h2>
+            <p className="text-sm leading-relaxed text-[#52696B]">
+              PROLX began by partnering with regional businesses and product founders to build
+              digital commerce portals, custom management tools, and SaaS platforms.
+            </p>
+            <div className="space-y-3 pt-2">
+              <div className="rounded-2xl border border-[#DFE8E7] bg-white p-4">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#007068]">
+                  <Calendar size={12} />
+                  {brand.incorporationDate}
+                </span>
+                <h3 className="mt-1 text-base font-semibold text-[#101B1D]">
+                  SECP Incorporation Milestone
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-[#52696B]">
+                  Formally incorporated as <strong>{brand.legal}</strong> (CUIN{" "}
+                  <span className="font-mono">{brand.cuin}</span>) under the{" "}
+                  {brand.legalFramework} with the{" "}
+                  {brand.registrationAuthority}.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#DFE8E7] bg-white p-4">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#007068]">
+                  <MapPin size={12} />
+                  08 · Office &amp; Workplace
+                </span>
+                <h3 className="mt-1 text-base font-semibold text-[#101B1D]">
+                  Havelian IT Park, Abbottabad
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-[#52696B]">
+                  Located at {brand.address} ({brand.addressStatus}), supporting collaborative
+                  engineering, design reviews, and Academy training cohorts.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-3xl border border-[#DFE8E7] bg-[#101B1D] p-7 text-white lg:col-span-6 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7FD3C9]">
+                  <Building2 size={14} />
+                  07 · Corporate Registration
+                </span>
+                <span className="rounded-full bg-white/10 px-3 py-0.5 font-mono text-[10px]">
+                  CUIN {brand.cuin}
+                </span>
+              </div>
+              <dl className="mt-4 divide-y divide-white/10 text-sm">
+                {[
+                  ["Legal Name", brand.legal],
+                  ["Marketing Name", brand.name],
+                  ["Authority", "Securities and Exchange Commission of Pakistan"],
+                  ["Legal Framework", brand.legalFramework],
+                  ["Incorporation Date", brand.incorporationDate],
+                ].map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-4 py-3">
+                    <dt className="text-xs text-[#9FB5B7]">{k}</dt>
+                    <dd className="text-right text-xs font-semibold text-white">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center gap-4 pt-2">
+              <a
+                href={brand.registry}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#007068] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#008E94]"
+              >
+                Verify on SECP LEAP
+                <ArrowUpRight size={14} />
+              </a>
+              <Link
+                href="/corporate"
+                className="text-xs font-semibold text-[#7FD3C9] hover:underline"
+              >
+                Full Corporate Disclosures →
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        {/* 9. Leadership Preview */}
+        {leadership.length > 0 && (
+          <section>
+            <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+              <div>
+                <span className="kicker">09 · Leadership</span>
+                <h2 className="mt-2 text-2xl font-semibold text-[#101B1D] sm:text-3xl">
+                  Led by builders and operators.
+                </h2>
+              </div>
+              <Link href="/team" className="text-link">
+                Meet the full team <ArrowRight size={15} />
+              </Link>
+            </div>
+            <TeamShowcase members={leadership} />
+          </section>
+        )}
+
+        {/* 10 & 11. Team Culture & Work With Us CTA */}
+        <section
+          id="culture"
+          className="rounded-3xl border border-[#DFE8E7] bg-gradient-to-br from-[#004C48] to-[#101B1D] p-8 sm:p-12 text-white"
+        >
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7FD3C9]">
+            10–11 · Culture &amp; Collaboration
+          </span>
+          <h2 className="mt-3 text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">
+            Designers and engineers sharing one table.
+          </h2>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#C6D5D7] sm:text-base">
+            We review products together, keep clients closely involved at every milestone, and
+            mentor emerging talent through PROLX Academy and paid internships.
+          </p>
+          <div className="mt-7 flex flex-wrap gap-3.5">
+            <Link
+              href="/contact"
+              className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-[#101B1D] hover:bg-[#EAF5F3]"
+            >
+              Work With Us
+              <ArrowRight size={16} />
+            </Link>
+            <Link
+              href="/careers"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-semibold text-white hover:bg-white/15"
+            >
+              Explore Careers
+            </Link>
+            <Link
+              href="/book-consultation"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-5 py-3 text-sm font-semibold text-[#7FD3C9] hover:bg-white/10"
+            >
+              Book a Free Discovery Call
+            </Link>
+          </div>
+        </section>
+      </div>
+    </PublicPage>
   );
 }

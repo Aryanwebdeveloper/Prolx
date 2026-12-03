@@ -1,11 +1,11 @@
 {
-  "name": "Prolx Digital Agency",
-  "short_name": "ProLx",
-  "description": "Premium Web Development & Digital Products",
+  "name": "PROLX LTD",
+  "short_name": "PROLX",
+  "description": "Technology, products and digital solutions",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#000000",
+  "theme_color": "#007068",
   "icons": [
     {
       "src": "/icon-192x192.png",

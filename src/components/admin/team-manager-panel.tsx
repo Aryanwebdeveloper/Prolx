@@ -102,9 +102,15 @@ export default function TeamManagerPanel() {
                 <option value="">Select...</option>
                 <option value="Leadership">Leadership</option>
                 <option value="Engineering">Engineering</option>
+                <option value="Graphic Design">Graphic Design</option>
                 <option value="Design">Design</option>
+                <option value="WordPress">WordPress</option>
                 <option value="Marketing">Marketing</option>
                 <option value="Operations">Operations</option>
+                {form.department &&
+                  !["Leadership", "Engineering", "Graphic Design", "Design", "WordPress", "Marketing", "Operations"].includes(form.department) && (
+                    <option value={form.department}>{form.department}</option>
+                  )}
               </select>
             </div>
             <div>
@@ -166,6 +172,7 @@ export default function TeamManagerPanel() {
                   <th className="text-left py-3 px-4 text-xs font-semibold text-[#64748B] uppercase tracking-wider">Name</th>
                   <th className="text-left py-3 px-4 text-xs font-semibold text-[#64748B] uppercase tracking-wider">Role</th>
                   <th className="text-left py-3 px-4 text-xs font-semibold text-[#64748B] uppercase tracking-wider">Department</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-[#64748B] uppercase tracking-wider">Order</th>
                   <th className="text-left py-3 px-4 text-xs font-semibold text-[#64748B] uppercase tracking-wider">Status</th>
                   <th className="text-right py-3 px-4 text-xs font-semibold text-[#64748B] uppercase tracking-wider">Actions</th>
                 </tr>
@@ -173,9 +180,10 @@ export default function TeamManagerPanel() {
               <tbody>
                 {items.map((item, i) => (
                   <tr key={item.id || i} className="border-b border-[#F8FAFC] hover:bg-[#F8FAFC] transition-colors">
-                    <td className="py-3 px-4 text-[#0F172A] font-medium">{item.full_name}</td>
+                    <td className="py-3 px-4 text-[#0F172A] font-medium">{item.full_name || "(Unnamed)"}</td>
                     <td className="py-3 px-4 text-[#64748B]">{item.role}</td>
                     <td className="py-3 px-4 text-[#64748B]">{item.department}</td>
+                    <td className="py-3 px-4 text-[#64748B]">{item.display_order ?? 0}</td>
                     <td className="py-3 px-4 text-[#64748B]">{item.is_active ? "Active" : "Inactive"}</td>
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-2">

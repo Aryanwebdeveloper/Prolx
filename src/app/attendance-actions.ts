@@ -319,67 +319,6 @@ export async function syncHeartbeat(userId: string, lat: number, lng: number) {
   return { error, status: currentStatus };
 }
 
-export async function sweepOfflineAttendance() {
-  const supabase = await createClient();
-  const now = new Date();
-  const today = now.toISOString().split("T")[0];
-
-  // Find all active attendance records
-  const { data: activeAttendances } = await supabase
-    .from("attendance")
-    .select("*")
-    .eq("date", today)
-    .is("check_out", null);
-
-  if (!activeAttendances) return { count: 0 };
-
-  let count = 0;
-  for (const att of activeAttendances) {
-    const lastActive = att.last_active_time ? new Date(att.last_active_time) : new Date(att.check_in);
-    const diffOfflineMin = (now.getTime() - lastActive.getTime()) / (1000 * 60);
-
-    // Rule 1: Offline more than 10 minutes
-    if (diffOfflineMin >= 10) {
-      // Auto checkout and cap at last active time
-      const sessions = att.sessions || [];
-      if (sessions.length > 0) {
-        sessions[sessions.length - 1].check_out = lastActive.toISOString();
-      }
-
-      await supabase
-        .from("attendance")
-        .update({
-          check_out: lastActive.toISOString(),
-          sessions,
-          checkout_reason: "Offline/Inactivity",
-          tracking_status: "Auto Checked-Out",
-        })
-        .eq("id", att.id);
-      
-      count++;
-      continue;
-    }
-
-    // Rule 2: Outside more than 5 minutes (redundant check for syncHeartbeat failure)
-    if (att.outside_since) {
-      const outsideSince = new Date(att.outside_since);
-      const diffOutsideMin = (now.getTime() - outsideSince.getTime()) / (1000 * 60);
-      if (diffOutsideMin >= 5) {
-        await checkOut(att.user_id, "Auto Checked-Out: Moved outside allowed area");
-        await supabase
-          .from("attendance")
-          .update({ checkout_reason: "Moved خارج allowed area" })
-          .eq("id", att.id);
-        count++;
-      }
-    }
-  }
-
-  if (count > 0) revalidatePath("/dashboard");
-  return { count };
-}
-
-
 export async function autoManageAbsences() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -514,7 +453,25 @@ export async function getAllAttendance(filter?: {
   }
 
   const { data, error } = await query;
-  return { data, error };
+  if (error || !data) return { data, error };
+  const paths = Array.from(new Set(data.flatMap((row) => [row.check_in_photo_url, row.check_out_photo_url, ...(row.task_proof_urls || [])]
+    .map(attendanceProofPath).filter((path): path is string => !!path))));
+  const result = paths.length ? await supabase.storage.from("attendance_proofs").createSignedUrls(paths, 900) : null;
+  const signed = new Map(result?.data?.flatMap((item) => item.path && item.signedUrl ? [[item.path, item.signedUrl] as const] : []) ?? []);
+  const proof = (value: string | null) => signed.get(attendanceProofPath(value) ?? "") ?? null;
+  return { data: data.map((row) => ({ ...row, check_in_photo_url: proof(row.check_in_photo_url),
+    check_out_photo_url: proof(row.check_out_photo_url), task_proof_urls: (row.task_proof_urls || []).map(proof).filter(Boolean) })), error };
+}
+
+function attendanceProofPath(value: string | null) {
+  if (!value) return null;
+  let path = value;
+  if (value.startsWith("https://")) {
+    const prefix = `${process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "")}/storage/v1/object/public/attendance_proofs/`;
+    if (!value.startsWith(prefix)) return null;
+    try { path = decodeURIComponent(value.slice(prefix.length)); } catch { return null; }
+  }
+  return /^[\w-]+\/[\w. -]+$/.test(path) && !path.endsWith("/..") && !path.endsWith("/.") ? path : null;
 }
 
 export async function upsertAttendance(payload: {
@@ -704,7 +661,11 @@ export async function deleteStaffLocation(locationId: string) {
 
 export async function getAnnouncements(userId?: string) {
   const supabase = await createClient();
-  let query = supabase
+  if (userId) {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user?.id !== userId) return { data: [], error: { message: "Announcement access denied." } };
+  }
+  const query = supabase
     .from("staff_announcements")
     .select(`*, creator:profiles!staff_announcements_created_by_fkey(id, full_name, email), reads:staff_announcement_reads(user_id)`)
     .eq("is_active", true)
@@ -712,19 +673,6 @@ export async function getAnnouncements(userId?: string) {
 
   const { data, error } = await query;
   if (error || !data) return { data: [], error };
-
-  // Auto-fix any empty arrays to null for "All Staff" tasks/announcements
-  // this resolves issues where RLS blocks empty arrays {} if they were accidentally saved
-  for (const a of data) {
-    if (a.target_user_ids !== null && Array.isArray(a.target_user_ids) && a.target_user_ids.length === 0) {
-      try {
-        await supabase.from("staff_announcements").update({ target_user_ids: null }).eq("id", a.id);
-        a.target_user_ids = null; // Update local memory as well
-      } catch (e) {
-        // Ignore if we lack permission (e.g. normal staff)
-      }
-    }
-  }
 
   if (userId) {
     // Filter: target_user_ids null/empty means all staff

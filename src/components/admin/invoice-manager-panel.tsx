@@ -10,6 +10,7 @@ import {
   getInvoices, createInvoice, updateInvoice, deleteInvoice, getInvoiceStats
 } from "@/app/invoice-actions";
 import { getAllProfiles } from "@/app/certificate-actions";
+import { invoiceTransitions } from "@/lib/prolx-os/workspaces";
 import type { InvoiceWithItems } from "@/types/erp";
 
 // ─── Status Helpers ────────────────────────────────────────────
@@ -261,6 +262,7 @@ function ViewInvoiceModal({ invoice, onClose, onStatusChange }: {
 }) {
   const [downloading, setDownloading] = useState(false);
   const [updating, setUpdating] = useState(false);
+  const [statusError, setStatusError] = useState("");
   const cfg = STATUS_CONFIG[invoice.status as Status];
 
   const handleDownloadPDF = async () => {
@@ -280,9 +282,11 @@ function ViewInvoiceModal({ invoice, onClose, onStatusChange }: {
   };
 
   const handleStatusChange = async (status: Status) => {
+    setStatusError("");
     setUpdating(true);
-    await updateInvoice(invoice.id, { status });
+    const { error } = await updateInvoice(invoice.id, { status, before: invoice.status as Status });
     setUpdating(false);
+    if (error) { setStatusError(error.message); return; }
     onStatusChange();
   };
 
@@ -378,7 +382,7 @@ function ViewInvoiceModal({ invoice, onClose, onStatusChange }: {
           <div>
             <p className="text-xs font-medium text-[#64748B] mb-2">Update Status</p>
             <div className="flex flex-wrap gap-2">
-              {(Object.keys(STATUS_CONFIG) as Status[]).map(s => (
+              {([invoice.status as Status, ...invoiceTransitions[invoice.status as Status]]).map(s => (
                 <button
                   key={s}
                   disabled={updating || invoice.status === s}
@@ -392,6 +396,7 @@ function ViewInvoiceModal({ invoice, onClose, onStatusChange }: {
                   {STATUS_CONFIG[s].label}
                 </button>
               ))}
+              {statusError && <p role="alert" className="text-sm text-red-700">{statusError}</p>}
             </div>
           </div>
         </div>
