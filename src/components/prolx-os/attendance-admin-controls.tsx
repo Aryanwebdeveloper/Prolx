@@ -11,13 +11,30 @@ import type { WorkspaceGrant } from "@/lib/prolx-os/workspaces";
 export type AttendancePolicyConfig = {
   commencement_date?: string;
   reset_generation?: number;
+  policy_version?: number;
   auto_absence_enabled?: boolean;
   absence_grace_minutes?: number;
   late_grace_minutes?: number;
   half_day_minutes?: number;
   gps_verification_required?: boolean;
+  auto_location_verification?: boolean;
+  auto_checkin_enabled?: boolean;
+  auto_exit_detection?: boolean;
+  auto_reentry_detection?: boolean;
+  auto_pause_on_exit?: boolean;
   entry_radius_m?: number;
   exit_radius_m?: number;
+  gps_accuracy_m?: number;
+  entry_confirmation_seconds?: number;
+  exit_confirmation_seconds?: number;
+  heartbeat_interval_seconds?: number;
+  stale_evidence_seconds?: number;
+  unverified_warning_seconds?: number;
+  monitoring_start_time?: string;
+  monitoring_end_time?: string;
+  overtime_threshold_minutes?: number;
+  overtime_approval_required?: boolean;
+  evidence_retention_days?: number;
   locked_before_date?: string | null;
 };
 
@@ -115,7 +132,7 @@ export function AttendancePolicyAndResetPanel({
             <div>
               <h2 className="text-base font-semibold text-foreground">Attendance Settings &amp; Commencement</h2>
               <p className="text-xs text-muted-foreground">
-                Generation #{policy.reset_generation ?? 1} · Commencement: {policy.commencement_date ?? "2026-12-03"} (PKT)
+                Generation #{policy.reset_generation ?? 1} · Policy v{policy.policy_version ?? 1} · Commencement: {policy.commencement_date ?? "2026-12-03"} (PKT)
               </p>
             </div>
           </div>
@@ -125,7 +142,7 @@ export function AttendancePolicyAndResetPanel({
           <input type="hidden" name="org" value={grant.organization_id} />
           <input type="hidden" name="workspace" value={grant.workspace} />
           <input type="hidden" name="department" value={grant.department_id ?? ""} />
-          <input type="hidden" name="intent" value="attendance-policy" />
+          <input type="hidden" name="intent" value="attendance-policy-v3" />
 
           <Field label="Commencement date" name="commencementDate" type="date" value={policy.commencement_date ?? "2026-12-03"} required />
           <Choice
@@ -137,13 +154,85 @@ export function AttendancePolicyAndResetPanel({
               { value: "false", label: "Disabled" },
             ]}
           />
-          <Field label="Absence grace (min after shift)" name="absenceGrace" type="number" value={String(policy.absence_grace_minutes ?? 60)} required />
-          <Field label="Late arrival grace (min)" name="lateGrace" type="number" value={String(policy.late_grace_minutes ?? 15)} required />
-          <Field label="Half-day threshold (min)" name="halfDayMinutes" type="number" value={String(policy.half_day_minutes ?? 240)} required />
-          <Field label="Payroll lock before date" name="lockedBefore" type="date" value={policy.locked_before_date ?? undefined} />
+          <Choice
+            label="Auto location verification"
+            name="autoLocationVerification"
+            value={String(policy.auto_location_verification ?? true)}
+            options={[
+              { value: "true", label: "Enabled" },
+              { value: "false", label: "Disabled" },
+            ]}
+          />
+          <Choice
+            label="Automatic check-in"
+            name="autoCheckin"
+            value={String(policy.auto_checkin_enabled ?? false)}
+            options={[
+              { value: "false", label: "One-click check-in" },
+              { value: "true", label: "Auto check-in on entry" },
+            ]}
+          />
+          <Choice
+            label="Auto exit detection"
+            name="autoExit"
+            value={String(policy.auto_exit_detection ?? true)}
+            options={[
+              { value: "true", label: "Enabled" },
+              { value: "false", label: "Disabled" },
+            ]}
+          />
+          <Choice
+            label="Auto re-entry detection"
+            name="autoReentry"
+            value={String(policy.auto_reentry_detection ?? true)}
+            options={[
+              { value: "true", label: "Enabled" },
+              { value: "false", label: "Disabled" },
+            ]}
+          />
+          <Choice
+            label="Pause office hours on exit"
+            name="autoPauseOnExit"
+            value={String(policy.auto_pause_on_exit ?? true)}
+            options={[
+              { value: "true", label: "Enabled" },
+              { value: "false", label: "Disabled" },
+            ]}
+          />
+          <Choice
+            label="Require GPS for check-in"
+            name="gpsRequired"
+            value={String(policy.gps_verification_required ?? false)}
+            options={[
+              { value: "false", label: "Advisory / Flagged" },
+              { value: "true", label: "Strict geofence" },
+            ]}
+          />
           <Field label="Entry geofence (m)" name="entryRadius" type="number" value={String(policy.entry_radius_m ?? 150)} required />
           <Field label="Exit geofence (m)" name="exitRadius" type="number" value={String(policy.exit_radius_m ?? 200)} required />
-          <input type="hidden" name="gpsRequired" value={String(policy.gps_verification_required ?? false)} />
+          <Field label="Max GPS uncertainty (m)" name="gpsAccuracy" type="number" value={String(policy.gps_accuracy_m ?? 50)} required />
+          <Field label="Entry confirmation (sec)" name="entryConfirmSec" type="number" value={String(policy.entry_confirmation_seconds ?? 120)} required />
+          <Field label="Exit confirmation (sec)" name="exitConfirmSec" type="number" value={String(policy.exit_confirmation_seconds ?? 180)} required />
+          <Field label="Heartbeat interval (sec)" name="heartbeatSec" type="number" value={String(policy.heartbeat_interval_seconds ?? 60)} required />
+          <Field label="Stale warning (sec)" name="staleSec" type="number" value={String(policy.stale_evidence_seconds ?? 180)} required />
+          <Field label="Unverified threshold (sec)" name="unverifiedSec" type="number" value={String(policy.unverified_warning_seconds ?? 600)} required />
+          <Field label="Monitoring start (PKT)" name="monitoringStart" type="time" value={(policy.monitoring_start_time ?? "07:00").slice(0, 5)} required />
+          <Field label="Monitoring end (PKT)" name="monitoringEnd" type="time" value={(policy.monitoring_end_time ?? "22:00").slice(0, 5)} required />
+          <Field label="Absence grace (min)" name="absenceGrace" type="number" value={String(policy.absence_grace_minutes ?? 60)} required />
+          <Field label="Late arrival grace (min)" name="lateGrace" type="number" value={String(policy.late_grace_minutes ?? 15)} required />
+          <Field label="Half-day threshold (min)" name="halfDayMinutes" type="number" value={String(policy.half_day_minutes ?? 240)} required />
+          <Field label="Overtime threshold (min)" name="overtimeThreshold" type="number" value={String(policy.overtime_threshold_minutes ?? 30)} required />
+          <Choice
+            label="Overtime approval"
+            name="overtimeApprovalRequired"
+            value={String(policy.overtime_approval_required ?? true)}
+            options={[
+              { value: "true", label: "HR approval required" },
+              { value: "false", label: "Auto-recognize" },
+            ]}
+          />
+          <Field label="Evidence retention (days)" name="retentionDays" type="number" value={String(policy.evidence_retention_days ?? 90)} required />
+          <Field label="Payroll lock before date" name="lockedBefore" type="date" value={policy.locked_before_date ?? undefined} />
 
           <div className="col-span-full">
             <Button type="submit" disabled={policyPending} size="sm" variant="outline">

@@ -1,33 +1,46 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
   Clock,
   Coffee,
   FileEdit,
+  Info,
   LogIn,
   LogOut,
   MapPin,
+  Navigation,
   Play,
   RefreshCw,
+  ShieldCheck,
   Wifi,
   WifiOff,
 } from "lucide-react";
 import { mutateWorkspace, type MutationState } from "@/app/dashboard/workspaces/actions";
+import {
+  AttendanceLocationProvider,
+  useAttendanceLocation,
+} from "@/components/prolx-os/attendance-location-provider";
 import { StatusBadge } from "@/components/prolx-os/ui-primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  distanceMeters,
   enqueueOfflineAttendance,
+  flushOfflineAttendanceQueue,
   listOfflineAttendance,
-  removeOfflineAttendance,
   type OfflineAttendanceEvent,
 } from "@/lib/prolx-os/offline-attendance";
+import { calculateWorkingHours } from "@/lib/prolx-os/attendance-intervals";
+import type {
+  AttendanceIntervalRecord,
+  AttendancePolicy30,
+  AuthorizedWorkLocation,
+  LocationVerificationState,
+} from "@/lib/prolx-os/attendance-types";
 import type { OfficeGeofence } from "@/components/prolx-os/offline-attendance-panel";
 import type { WorkspaceGrant } from "@/lib/prolx-os/workspaces";
 
@@ -38,10 +51,27 @@ export type TodayAttendanceState = {
   check_out: string | null;
   status: string;
   tracking_status: string | null;
+  location_state?: string | null;
   work_mode?: string | null;
+  work_location_name?: string | null;
+  last_verified_at?: string | null;
+  last_distance_m?: number | null;
+  last_accuracy_m?: number | null;
+  latest_exit_at?: string | null;
+  latest_reentry_at?: string | null;
+  office_presence_minutes?: number;
+  verified_work_minutes?: number;
+  outside_office_minutes?: number;
+  break_minutes?: number;
+  unverified_minutes?: number;
+  approved_external_minutes?: number;
+  scheduled_minutes?: number;
+  potential_overtime_minutes?: number;
+  approved_overtime_minutes?: number;
   engine_version: number;
   recorded_minutes: number;
   closed_break_seconds?: number;
+  intervals?: AttendanceIntervalRecord[];
 } | null;
 
 export type OpenBreakState = {
@@ -67,7 +97,14 @@ function formatTimer(totalSeconds: number) {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-function formatClockTime(iso: string | null) {
+function formatShortDuration(totalSeconds: number) {
+  const mins = Math.max(0, Math.floor(totalSeconds / 60));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${h}h ${m}m`;
+}
+
+function formatClockTime(iso: string | null | undefined) {
   if (!iso) return "—";
   return new Intl.DateTimeFormat("en-PK", {
     timeZone: "Asia/Karachi",
@@ -77,11 +114,88 @@ function formatClockTime(iso: string | null) {
   }).format(new Date(iso));
 }
 
-export function AttendanceCommandCenter({
+function getLocationBadgeTone(state: LocationVerificationState): "present" | "pending" | "late" | "absent" | "checked_out" {
+  switch (state) {
+    case "Inside Office":
+    case "Approved Remote Work":
+    case "Approved Outdoor Duty":
+      return "present";
+    case "Outside Office":
+    case "Exit Pending":
+    case "Entry Pending":
+    case "Boundary / Rechecking":
+    case "Location Unverified":
+      return "pending";
+    case "Permission Required":
+    case "GPS Unavailable":
+      return "late";
+    default:
+      return "checked_out";
+  }
+}
+
+export function AttendanceCommandCenter(props: {
+  grant: WorkspaceGrant;
+  today: TodayAttendanceState;
+  openBreak: OpenBreakState;
+  offices: OfficeGeofence[];
+  approvedWorkLocations?: AuthorizedWorkLocation[];
+  policy?: Partial<AttendancePolicy30> | null;
+  schedule?: { name: string; start_time: string; end_time: string; schedule_type: string } | null;
+  unresolvedSessions?: UnresolvedSessionItem[];
+}) {
+  const existingCtx = useAttendanceLocation();
+
+  const mergedLocations: AuthorizedWorkLocation[] = useMemo(() => {
+    const officeLocs: AuthorizedWorkLocation[] = props.offices.map((o) => ({
+      id: o.id,
+      name: o.name,
+      location_type: "office",
+      latitude: o.latitude,
+      longitude: o.longitude,
+      entry_radius_m: o.entry_radius_m,
+      exit_radius_m: props.policy?.exit_radius_m ?? Math.max(200, o.entry_radius_m),
+      gps_accuracy_m: props.policy?.gps_accuracy_m ?? 50,
+      active: o.active,
+    }));
+    return [...(props.approvedWorkLocations ?? []), ...officeLocs];
+  }, [props.offices, props.approvedWorkLocations, props.policy]);
+
+  const isCheckedIn = Boolean(props.today?.check_in && !props.today?.check_out);
+  const isCheckedOut = Boolean(props.today?.check_in && props.today?.check_out);
+  const approvedWorkMode =
+    props.today?.work_mode === "wfh" || props.today?.work_mode === "remote" || props.today?.work_mode === "field"
+      ? (props.today.work_mode as "wfh" | "remote" | "field")
+      : props.approvedWorkLocations?.some((w) => w.location_type === "home" || w.location_type === "temporary_remote")
+        ? "wfh"
+        : props.approvedWorkLocations?.some((w) => w.location_type === "client_site" || w.location_type === "field_work")
+          ? "field"
+          : "office";
+
+  if (existingCtx) {
+    return <AttendanceCommandCenterInner {...props} />;
+  }
+
+  return (
+    <AttendanceLocationProvider
+      orgId={props.grant.organization_id}
+      locations={mergedLocations}
+      policy={props.policy}
+      hasActiveSession={isCheckedIn}
+      isCheckedOut={isCheckedOut}
+      approvedWorkMode={approvedWorkMode}
+      initialLocationState={(props.today?.location_state as LocationVerificationState) || "Waiting for Location"}
+    >
+      <AttendanceCommandCenterInner {...props} />
+    </AttendanceLocationProvider>
+  );
+}
+
+function AttendanceCommandCenterInner({
   grant,
   today,
   openBreak,
-  offices,
+  policy,
   schedule,
   unresolvedSessions = [],
 }: {
@@ -89,21 +203,20 @@ export function AttendanceCommandCenter({
   today: TodayAttendanceState;
   openBreak: OpenBreakState;
   offices: OfficeGeofence[];
+  approvedWorkLocations?: AuthorizedWorkLocation[];
+  policy?: Partial<AttendancePolicy30> | null;
   schedule?: { name: string; start_time: string; end_time: string; schedule_type: string } | null;
   unresolvedSessions?: UnresolvedSessionItem[];
 }) {
+  const loc = useAttendanceLocation()!;
   const [state, formAction, pending] = useActionState(mutateWorkspace, initialState);
   const [corrState, corrAction, corrPending] = useActionState(mutateWorkspace, initialState);
   const [breakType, setBreakType] = useState<"lunch" | "prayer" | "personal">("lunch");
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [online, setOnline] = useState(true);
   const [queue, setQueue] = useState<OfflineAttendanceEvent[]>([]);
-  const [geoStatus, setGeoStatus] = useState<{ label: string; verified: boolean | null }>({
-    label: "Location check available",
-    verified: null,
-  });
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
 
   // Correction drawer state
   const [corrOpen, setCorrOpen] = useState(false);
@@ -115,14 +228,13 @@ export function AttendanceCommandCenter({
   const isOnBreak = Boolean(isCheckedIn && openBreak);
   const isCheckedOut = Boolean(today?.check_in && today?.check_out);
 
-  // Live working-time clock
+  // Live 1-second local UI timer (zero network requests!)
   useEffect(() => {
     if (!isCheckedIn) return;
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [isCheckedIn]);
 
-  // Connectivity + offline queue
   async function refreshQueue() {
     try {
       const items = await listOfflineAttendance();
@@ -133,19 +245,9 @@ export function AttendanceCommandCenter({
   }
 
   useEffect(() => {
-    setOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
-    refreshQueue();
-    const onOnline = () => setOnline(true);
-    const onOffline = () => setOnline(false);
-    window.addEventListener("online", onOnline);
-    window.addEventListener("offline", onOffline);
-    return () => {
-      window.removeEventListener("online", onOnline);
-      window.removeEventListener("offline", onOffline);
-    };
-  }, [grant.organization_id]);
+    void refreshQueue();
+  }, [grant.organization_id, loc.isOnline]);
 
-  // Close correction drawer on success
   useEffect(() => {
     if (corrState.success) {
       const timer = setTimeout(() => setCorrOpen(false), 1200);
@@ -153,47 +255,53 @@ export function AttendanceCommandCenter({
     }
   }, [corrState.success]);
 
-  let elapsedSeconds = (today?.recorded_minutes ?? 0) * 60;
-  if (isCheckedIn && today?.check_in) {
-    const checkInMs = new Date(today.check_in).getTime();
-    const closedBreakMs = (today.closed_break_seconds ?? 0) * 1000;
-    const openBreakMs = isOnBreak && openBreak ? Math.max(0, nowMs - new Date(openBreak.started_at).getTime()) : 0;
-    elapsedSeconds = Math.max(0, Math.floor((nowMs - checkInMs - closedBreakMs - openBreakMs) / 1000));
-  }
+  // Compute non-overlapping working-hours breakdown
+  const breakdown = useMemo(() => {
+    const intervals = today?.intervals ?? [];
+    const breaks = openBreak
+      ? [{ id: openBreak.id, break_type: openBreak.break_type, started_at: openBreak.started_at, ended_at: null, is_paid: false }]
+      : [];
 
-  function verifyLocation() {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGeoStatus({ label: "Location services unavailable on this device.", verified: false });
-      return;
+    if (intervals.length > 0 && today?.check_in) {
+      return calculateWorkingHours({
+        sessionStartIso: today.check_in,
+        sessionEndIso: today.check_out,
+        nowMs,
+        intervals,
+        breaks,
+        scheduledMinutes: today.scheduled_minutes ?? 480,
+        approvedOvertimeMinutes: today.approved_overtime_minutes ?? 0,
+        overtimeThresholdMinutes: policy?.overtime_threshold_minutes ?? 30,
+      });
     }
-    setGeoStatus({ label: "Checking office location...", verified: null });
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const { latitude, longitude, accuracy } = pos.coords;
-        const activeOffices = offices.filter((o) => o.active && o.latitude !== null && o.longitude !== null);
-        if (activeOffices.length === 0) {
-          setGeoStatus({ label: `GPS ready (±${Math.round(accuracy)}m accuracy).`, verified: true });
-          return;
-        }
-        let nearest: { name: string; dist: number; inside: boolean } | null = null;
-        for (const office of activeOffices) {
-          const dist = distanceMeters(latitude, longitude, Number(office.latitude), Number(office.longitude));
-          const inside = dist <= office.entry_radius_m;
-          if (!nearest || dist < nearest.dist) nearest = { name: office.name, dist: Math.round(dist), inside };
-        }
-        if (nearest) {
-          setGeoStatus({
-            label: nearest.inside
-              ? `Verified at ${nearest.name} (${nearest.dist}m · ±${Math.round(accuracy)}m)`
-              : `Outside ${nearest.name} (${nearest.dist}m away · ±${Math.round(accuracy)}m)`,
-            verified: nearest.inside,
-          });
-        }
-      },
-      (err) => setGeoStatus({ label: `Location error: ${err.message}`, verified: false }),
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
-    );
-  }
+
+    // Fallback when no intervals array yet
+    let fallbackWorkSec = (today?.verified_work_minutes ?? today?.recorded_minutes ?? 0) * 60;
+    if (isCheckedIn && today?.check_in) {
+      const checkInMs = new Date(today.check_in).getTime();
+      const closedBreakMs = (today.closed_break_seconds ?? 0) * 1000;
+      const openBreakMs = isOnBreak && openBreak ? Math.max(0, nowMs - new Date(openBreak.started_at).getTime()) : 0;
+      fallbackWorkSec = Math.max(0, Math.floor((nowMs - checkInMs - closedBreakMs - openBreakMs) / 1000));
+    }
+    const schedSec = (today?.scheduled_minutes ?? 480) * 60;
+    return {
+      totalElapsedSeconds: fallbackWorkSec,
+      verifiedOfficePresenceSeconds: (today?.office_presence_minutes ?? 0) * 60 || fallbackWorkSec,
+      verifiedOfficeWorkingSeconds: fallbackWorkSec,
+      outsideOfficeSeconds: (today?.outside_office_minutes ?? 0) * 60,
+      authorizedBreakSeconds: (today?.break_minutes ?? 0) * 60,
+      unpaidBreakSeconds: (today?.break_minutes ?? 0) * 60,
+      paidBreakSeconds: 0,
+      approvedRemoteSeconds: (today?.approved_external_minutes ?? 0) * 60,
+      approvedOutdoorSeconds: 0,
+      unverifiedSeconds: (today?.unverified_minutes ?? 0) * 60,
+      recognizedWorkingSeconds: fallbackWorkSec,
+      scheduledSeconds: schedSec,
+      remainingTargetSeconds: Math.max(0, schedSec - fallbackWorkSec),
+      potentialOvertimeSeconds: (today?.potential_overtime_minutes ?? 0) * 60,
+      approvedOvertimeSeconds: (today?.approved_overtime_minutes ?? 0) * 60,
+    };
+  }, [today, openBreak, nowMs, isCheckedIn, isOnBreak, policy?.overtime_threshold_minutes]);
 
   async function queueOffline(eventType: OfflineAttendanceEvent["eventType"]) {
     setSyncBusy(true);
@@ -205,9 +313,14 @@ export function AttendanceCommandCenter({
         eventType,
         breakType: eventType === "start_break" ? breakType : null,
         deviceTimestamp: new Date().toISOString(),
+        latitude: loc.latestCoords?.lat ?? null,
+        longitude: loc.latestCoords?.lng ?? null,
+        accuracyMeters: loc.latestCoords?.accuracy ?? null,
+        deviceSessionId: loc.deviceSessionId,
+        resetGeneration: policy?.reset_generation ?? 2,
       });
       await refreshQueue();
-      setSyncMessage("Saved offline. Will sync when connection is restored.");
+      setSyncMessage("Saved offline. Will sync automatically when reconnected.");
     } catch {
       setSyncMessage("Could not save offline event.");
     } finally {
@@ -216,29 +329,13 @@ export function AttendanceCommandCenter({
   }
 
   async function syncOfflineQueue() {
-    if (!online || queue.length === 0) return;
+    if (!loc.isOnline || queue.length === 0) return;
     setSyncBusy(true);
     setSyncMessage(null);
-    let synced = 0;
-    for (const item of queue) {
-      const fd = new FormData();
-      fd.set("org", item.orgId);
-      fd.set("workspace", "staff");
-      fd.set("intent", "attendance");
-      fd.set("id", item.id);
-      fd.set("status", item.eventType);
-      if (item.breakType) fd.set("breakType", item.breakType);
-      const res = await mutateWorkspace({}, fd);
-      if (!res.error) {
-        await removeOfflineAttendance(item.id);
-        synced++;
-      } else {
-        setSyncMessage(`Sync stopped: ${res.error}`);
-        break;
-      }
-    }
+    const res = await flushOfflineAttendanceQueue(grant.organization_id, policy?.reset_generation);
     await refreshQueue();
-    if (synced > 0) setSyncMessage(`Synced ${synced} queued event(s).`);
+    if (res.synced > 0) setSyncMessage(`Synced ${res.synced} queued event(s).`);
+    else if (res.lastError) setSyncMessage(`Sync stopped: ${res.lastError}`);
     setSyncBusy(false);
   }
 
@@ -252,16 +349,31 @@ export function AttendanceCommandCenter({
   const sessionLabel = isOnBreak
     ? "On break"
     : isCheckedIn
-      ? "Checked in"
+      ? loc.confirmedState === "Outside Office"
+        ? "Checked in · Outside Office (Paused)"
+        : loc.confirmedState === "Location Unverified"
+          ? "Checked in · Location Unverified"
+          : "Checked in · Working"
       : isCheckedOut
-        ? "Checked out"
+        ? "Shift completed"
         : "Not checked in";
 
-  const sessionStatusKey = isOnBreak ? "pending" : isCheckedIn ? "present" : isCheckedOut ? "checked_out" : "idle";
+  const sessionStatusKey = isOnBreak
+    ? "pending"
+    : isCheckedIn
+      ? loc.confirmedState === "Outside Office" || loc.confirmedState === "Location Unverified"
+        ? "pending"
+        : "present"
+      : isCheckedOut
+        ? "checked_out"
+        : "idle";
+
+  const isPausedOutside = isCheckedIn && loc.confirmedState === "Outside Office";
+  const isUnverified = isCheckedIn && loc.confirmedState === "Location Unverified";
 
   return (
     <div className="space-y-4">
-      {/* Unresolved historical session notice — non-blocking! */}
+      {/* Unresolved historical session notice */}
       {unresolvedSessions.length > 0 && (
         <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
@@ -290,13 +402,49 @@ export function AttendanceCommandCenter({
         </div>
       )}
 
+      {/* One-time Location Permission Prompt / Denied Guidance */}
+      {(loc.permission === "prompt" || loc.permission === "denied") && (
+        <div className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50/70 p-4 text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <Navigation className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-semibold">
+                {loc.permission === "prompt"
+                  ? "Enable automatic location verification"
+                  : "Location permission is blocked in browser settings"}
+              </p>
+              <p className="mt-0.5 text-xs opacity-90">
+                {loc.permission === "prompt"
+                  ? "Allow location access once so Prolx OS can automatically verify your office presence without repeated manual clicks."
+                  : "Enable location access in your browser site settings and click Retry, or submit an attendance correction request."}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button type="button" size="sm" onClick={loc.requestLocationNow} className="bg-[#008C83] text-white hover:bg-[#00756E]">
+              <MapPin size={14} className="mr-1.5" aria-hidden="true" />
+              {loc.permission === "prompt" ? "Enable Location" : "Retry Location"}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Main Attendance Command Card */}
       <section className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           {/* Left: Status + Large Live Timer */}
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={sessionStatusKey} label={sessionLabel} />
+              <StatusBadge
+                status={getLocationBadgeTone(loc.confirmedState)}
+                label={loc.confirmedState}
+              />
+              {loc.candidateState !== loc.confirmedState && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                  {loc.candidateState}
+                </span>
+              )}
               {schedule && (
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <Clock size={13} aria-hidden="true" />
@@ -307,16 +455,26 @@ export function AttendanceCommandCenter({
 
             <div>
               <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                {isOnBreak ? "Working time paused (on break)" : isCheckedIn ? "Today's working time" : "Recorded today"}
+                {isOnBreak
+                  ? "Working time paused (on break)"
+                  : isPausedOutside
+                    ? "Office-hours paused (outside office)"
+                    : isUnverified
+                      ? "Location unverified (reconcilable)"
+                      : isCheckedIn
+                        ? "Verified working time today"
+                        : "Recognized working time today"}
               </p>
               <p className="mt-1 font-mono text-4xl font-bold tracking-tight tabular-nums text-foreground sm:text-5xl">
-                {formatTimer(elapsedSeconds)}
+                {formatTimer(breakdown.recognizedWorkingSeconds)}
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
-              <span>Check-in: <strong className="text-foreground">{formatClockTime(today?.check_in ?? null)}</strong></span>
-              <span>Check-out: <strong className="text-foreground">{formatClockTime(today?.check_out ?? null)}</strong></span>
+            <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
+              <span>First check-in: <strong className="text-foreground">{formatClockTime(today?.check_in)}</strong></span>
+              <span>Latest exit: <strong className="text-foreground">{formatClockTime(today?.latest_exit_at)}</strong></span>
+              <span>Latest re-entry: <strong className="text-foreground">{formatClockTime(today?.latest_reentry_at)}</strong></span>
+              <span>Final checkout: <strong className="text-foreground">{formatClockTime(today?.check_out)}</strong></span>
               {isOnBreak && openBreak && (
                 <span className="text-amber-600 dark:text-amber-400">
                   Break started: <strong>{formatClockTime(openBreak.started_at)}</strong> ({openBreak.break_type})
@@ -327,7 +485,7 @@ export function AttendanceCommandCenter({
 
           {/* Right: State-aware Action Controls */}
           <div className="flex flex-col gap-3 sm:items-end">
-            {online ? (
+            {loc.isOnline ? (
               <div className="flex flex-wrap items-center gap-2.5">
                 {!isCheckedIn && (
                   <form action={formAction}>
@@ -336,6 +494,11 @@ export function AttendanceCommandCenter({
                     <input type="hidden" name="intent" value="attendance" />
                     <input type="hidden" name="id" value={crypto.randomUUID()} />
                     <input type="hidden" name="status" value="check_in" />
+                    <input type="hidden" name="lat" value={loc.latestCoords?.lat ?? ""} />
+                    <input type="hidden" name="lng" value={loc.latestCoords?.lng ?? ""} />
+                    <input type="hidden" name="accuracy" value={loc.latestCoords?.accuracy ?? ""} />
+                    <input type="hidden" name="deviceSession" value={loc.deviceSessionId} />
+                    <input type="hidden" name="source" value="manual" />
                     <Button type="submit" disabled={pending} size="lg" className="h-11 bg-[#16A34A] px-6 text-white hover:bg-[#15803D]">
                       <LogIn size={18} className="mr-2" aria-hidden="true" />
                       {pending ? "Checking in..." : isCheckedOut ? "Check In Again" : "Check In"}
@@ -351,6 +514,7 @@ export function AttendanceCommandCenter({
                       <input type="hidden" name="intent" value="attendance" />
                       <input type="hidden" name="id" value={crypto.randomUUID()} />
                       <input type="hidden" name="status" value="start_break" />
+                      <input type="hidden" name="deviceSession" value={loc.deviceSessionId} />
                       <select
                         name="breakType"
                         aria-label="Break type"
@@ -364,7 +528,7 @@ export function AttendanceCommandCenter({
                       </select>
                       <Button type="submit" disabled={pending} variant="outline" size="lg" className="h-11">
                         <Coffee size={17} className="mr-2" aria-hidden="true" />
-                        Take Break
+                        Start Break
                       </Button>
                     </form>
 
@@ -374,9 +538,13 @@ export function AttendanceCommandCenter({
                       <input type="hidden" name="intent" value="attendance" />
                       <input type="hidden" name="id" value={crypto.randomUUID()} />
                       <input type="hidden" name="status" value="check_out" />
+                      <input type="hidden" name="lat" value={loc.latestCoords?.lat ?? ""} />
+                      <input type="hidden" name="lng" value={loc.latestCoords?.lng ?? ""} />
+                      <input type="hidden" name="accuracy" value={loc.latestCoords?.accuracy ?? ""} />
+                      <input type="hidden" name="deviceSession" value={loc.deviceSessionId} />
                       <Button type="submit" disabled={pending} size="lg" className="h-11 bg-[#DC2626] px-5 text-white hover:bg-[#B91C1C]">
                         <LogOut size={18} className="mr-2" aria-hidden="true" />
-                        Check Out
+                        End Shift
                       </Button>
                     </form>
                   </>
@@ -390,9 +558,10 @@ export function AttendanceCommandCenter({
                       <input type="hidden" name="intent" value="attendance" />
                       <input type="hidden" name="id" value={crypto.randomUUID()} />
                       <input type="hidden" name="status" value="end_break" />
+                      <input type="hidden" name="deviceSession" value={loc.deviceSessionId} />
                       <Button type="submit" disabled={pending} size="lg" className="h-11 bg-[#008C83] px-5 text-white hover:bg-[#00756E]">
                         <Play size={17} className="mr-2" aria-hidden="true" />
-                        Resume Work
+                        End Break
                       </Button>
                     </form>
 
@@ -402,9 +571,13 @@ export function AttendanceCommandCenter({
                       <input type="hidden" name="intent" value="attendance" />
                       <input type="hidden" name="id" value={crypto.randomUUID()} />
                       <input type="hidden" name="status" value="check_out" />
+                      <input type="hidden" name="lat" value={loc.latestCoords?.lat ?? ""} />
+                      <input type="hidden" name="lng" value={loc.latestCoords?.lng ?? ""} />
+                      <input type="hidden" name="accuracy" value={loc.latestCoords?.accuracy ?? ""} />
+                      <input type="hidden" name="deviceSession" value={loc.deviceSessionId} />
                       <Button type="submit" disabled={pending} variant="destructive" size="lg" className="h-11 px-5">
                         <LogOut size={18} className="mr-2" aria-hidden="true" />
-                        Check Out
+                        End Shift
                       </Button>
                     </form>
                   </>
@@ -419,17 +592,21 @@ export function AttendanceCommandCenter({
                 )}
                 {isCheckedIn && (
                   <Button type="button" disabled={syncBusy} variant="destructive" onClick={() => queueOffline("check_out")}>
-                    Queue Check Out (Offline)
+                    Queue End Shift (Offline)
                   </Button>
                 )}
               </div>
             )}
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={verifyLocation} className="h-8 text-xs">
-                <MapPin size={14} className="mr-1.5 text-[#008C83]" aria-hidden="true" />
-                Verify Office Location
-              </Button>
+              {(loc.confirmedState === "GPS Unavailable" ||
+                loc.confirmedState === "Location Unverified" ||
+                loc.isStale) && (
+                <Button type="button" variant="ghost" size="sm" onClick={loc.requestLocationNow} className="h-8 text-xs">
+                  <RefreshCw size={13} className="mr-1.5 text-[#008C83]" aria-hidden="true" />
+                  Retry Location
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="ghost"
@@ -440,7 +617,49 @@ export function AttendanceCommandCenter({
                 <FileEdit size={14} className="mr-1.5 text-[#008C83]" aria-hidden="true" />
                 Request Correction
               </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setPrivacyOpen((v) => !v)} className="h-8 text-xs text-muted-foreground">
+                <Info size={13} className="mr-1" aria-hidden="true" />
+                Privacy
+              </Button>
             </div>
+          </div>
+        </div>
+
+        {/* Duration Breakdown Grid */}
+        <div className="mt-5 grid grid-cols-2 gap-2.5 border-t pt-4 sm:grid-cols-4 lg:grid-cols-7">
+          <div className="rounded-lg bg-muted/40 p-2.5">
+            <p className="text-[11px] text-muted-foreground">Office Presence</p>
+            <p className="mt-0.5 text-sm font-semibold tabular-nums">{formatShortDuration(breakdown.verifiedOfficePresenceSeconds)}</p>
+          </div>
+          <div className="rounded-lg bg-muted/40 p-2.5">
+            <p className="text-[11px] text-muted-foreground">Verified Work</p>
+            <p className="mt-0.5 text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+              {formatShortDuration(breakdown.verifiedOfficeWorkingSeconds)}
+            </p>
+          </div>
+          <div className="rounded-lg bg-muted/40 p-2.5">
+            <p className="text-[11px] text-muted-foreground">Outside Office</p>
+            <p className="mt-0.5 text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-400">
+              {formatShortDuration(breakdown.outsideOfficeSeconds)}
+            </p>
+          </div>
+          <div className="rounded-lg bg-muted/40 p-2.5">
+            <p className="text-[11px] text-muted-foreground">Break Time</p>
+            <p className="mt-0.5 text-sm font-semibold tabular-nums">{formatShortDuration(breakdown.authorizedBreakSeconds)}</p>
+          </div>
+          <div className="rounded-lg bg-muted/40 p-2.5">
+            <p className="text-[11px] text-muted-foreground">Unverified</p>
+            <p className="mt-0.5 text-sm font-semibold tabular-nums">{formatShortDuration(breakdown.unverifiedSeconds)}</p>
+          </div>
+          <div className="rounded-lg bg-muted/40 p-2.5">
+            <p className="text-[11px] text-muted-foreground">Daily Target</p>
+            <p className="mt-0.5 text-sm font-semibold tabular-nums">{formatShortDuration(breakdown.scheduledSeconds)}</p>
+          </div>
+          <div className="rounded-lg bg-muted/40 p-2.5">
+            <p className="text-[11px] text-muted-foreground">Overtime (Pot. / Appr.)</p>
+            <p className="mt-0.5 text-sm font-semibold tabular-nums">
+              {formatShortDuration(breakdown.potentialOvertimeSeconds)} / {formatShortDuration(breakdown.approvedOvertimeSeconds)}
+            </p>
           </div>
         </div>
 
@@ -457,39 +676,63 @@ export function AttendanceCommandCenter({
           </p>
         )}
 
-        {/* Connectivity & Location status strip */}
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4 text-xs text-muted-foreground">
-          <div className="flex flex-wrap items-center gap-4">
+        {/* Connectivity & Telemetry strip */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="inline-flex items-center gap-1.5">
-              {online ? (
+              {loc.isOnline ? (
                 <>
                   <Wifi size={14} className="text-emerald-600" aria-hidden="true" />
-                  <span>Connected — attendance is up to date.</span>
+                  <span>Online</span>
                 </>
               ) : (
                 <>
                   <WifiOff size={14} className="text-amber-600" aria-hidden="true" />
-                  <span>Offline — actions will sync when reconnected.</span>
+                  <span>Offline — queuing locally</span>
                 </>
               )}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <MapPin size={14} className={geoStatus.verified ? "text-emerald-600" : "text-muted-foreground"} aria-hidden="true" />
-              <span>{geoStatus.label}</span>
+              <ShieldCheck size={14} className="text-[#008C83]" aria-hidden="true" />
+              <span>
+                {loc.locationName ?? today?.work_location_name ?? "No office matched"}
+                {loc.distanceMeters != null ? ` (${loc.distanceMeters}m)` : ""}
+                {loc.accuracyMeters != null ? ` · ±${loc.accuracyMeters}m` : ""}
+              </span>
+            </span>
+            <span>
+              Last verified:{" "}
+              <strong className="text-foreground">
+                {loc.lastVerifiedAtMs
+                  ? formatClockTime(new Date(loc.lastVerifiedAtMs).toISOString())
+                  : formatClockTime(today?.last_verified_at)}
+              </strong>
             </span>
           </div>
 
           {queue.length > 0 && (
             <div className="flex items-center gap-2">
               <span className="font-medium text-amber-600 dark:text-amber-400">{queue.length} pending sync</span>
-              <Button type="button" size="sm" variant="outline" disabled={!online || syncBusy} onClick={syncOfflineQueue} className="h-7 text-xs">
+              <Button type="button" size="sm" variant="outline" disabled={!loc.isOnline || syncBusy} onClick={syncOfflineQueue} className="h-7 text-xs">
                 <RefreshCw size={12} className="mr-1" aria-hidden="true" />
                 Sync now
               </Button>
             </div>
           )}
         </div>
+
+        {privacyOpen && (
+          <div className="mt-3 rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground space-y-1">
+            <p className="font-semibold text-foreground">Location Monitoring &amp; Privacy Notice</p>
+            <p>
+              Location verification runs only while you are in the authorized attendance workspace during active shifts, and stops automatically on final checkout or sign-out.
+              Prolx OS stores only minimal verification evidence (office distance, accuracy, and transition timestamps) — never continuous off-duty movement routes.
+              Authorized HR and administrators may review attendance intervals, and you can request corrections anytime.
+            </p>
+          </div>
+        )}
         {syncMessage && <p className="mt-2 text-xs text-muted-foreground">{syncMessage}</p>}
+        {loc.errorMessage && <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">{loc.errorMessage}</p>}
       </section>
 
       {/* Attendance Correction Side Drawer */}
@@ -547,7 +790,7 @@ export function AttendanceCommandCenter({
                 minLength={10}
                 maxLength={1000}
                 rows={4}
-                placeholder="Explain why this attendance record needs correction (e.g. forgot to check out before leaving client site)."
+                placeholder="Explain why this attendance record needs correction (e.g. GPS unavailable during client visit)."
               />
             </label>
 
@@ -576,4 +819,3 @@ export function AttendanceCommandCenter({
     </div>
   );
 }
-

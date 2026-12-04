@@ -1,17 +1,34 @@
+import { haversineDistanceMeters } from "./geofence";
+
 export type OfflineAttendanceEvent = {
   id: string;
   orgId: string;
-  eventType: "check_in" | "check_out" | "start_break" | "end_break";
+  eventType:
+    | "check_in"
+    | "check_out"
+    | "start_break"
+    | "end_break"
+    | "auto_check_in"
+    | "office_exit"
+    | "office_reentry"
+    | "location_unverified"
+    | "location_recovered";
   breakType: "lunch" | "prayer" | "personal" | null;
   deviceTimestamp: string;
   latitude?: number | null;
   longitude?: number | null;
   accuracyMeters?: number | null;
+  deviceSessionId?: string | null;
+  queueVersion?: number;
+  resetGeneration?: number;
+  syncStatus?: "pending" | "failed";
+  metadata?: Record<string, unknown>;
 };
 
 const DB_NAME = "prolx_os_offline";
 const STORE_NAME = "attendance_queue";
 const DB_VERSION = 1;
+const MAX_QUEUE_SIZE = 100;
 
 function openQueueDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -32,10 +49,20 @@ function openQueueDb(): Promise<IDBDatabase> {
 }
 
 export async function enqueueOfflineAttendance(event: OfflineAttendanceEvent): Promise<void> {
+  const existing = await listOfflineAttendance();
   const db = await openQueueDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readwrite");
-    tx.objectStore(STORE_NAME).put(event);
+    const store = tx.objectStore(STORE_NAME);
+    if (existing.length >= MAX_QUEUE_SIZE) {
+      const oldest = existing[0];
+      if (oldest) store.delete(oldest.id);
+    }
+    store.put({
+      ...event,
+      queueVersion: event.queueVersion ?? 3,
+      syncStatus: event.syncStatus ?? "pending",
+    });
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error("Failed to queue attendance event."));
   });
@@ -66,17 +93,78 @@ export async function removeOfflineAttendance(id: string): Promise<void> {
   db.close();
 }
 
+export async function flushOfflineAttendanceQueue(
+  orgId: string,
+  currentResetGeneration?: number
+): Promise<{ synced: number; failed: number; lastError: string | null }> {
+  const items = (await listOfflineAttendance()).filter((i) => i.orgId === orgId);
+  if (items.length === 0) return { synced: 0, failed: 0, lastError: null };
+
+  const validItems: OfflineAttendanceEvent[] = [];
+  for (const item of items) {
+    if (
+      currentResetGeneration !== undefined &&
+      item.resetGeneration !== undefined &&
+      item.resetGeneration < currentResetGeneration
+    ) {
+      await removeOfflineAttendance(item.id);
+    } else {
+      validItems.push(item);
+    }
+  }
+
+  if (validItems.length === 0) return { synced: 0, failed: 0, lastError: null };
+
+  const batch = validItems.slice(0, 25);
+  const res = await fetch("/api/attendance/event", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      events: batch.map((item) => ({
+        orgId: item.orgId,
+        eventId: item.id,
+        eventType: item.eventType,
+        breakType: item.breakType ?? null,
+        lat: item.latitude ?? null,
+        lng: item.longitude ?? null,
+        accuracy: item.accuracyMeters ?? null,
+        deviceSessionId: item.deviceSessionId ?? null,
+        occurredAt: item.deviceTimestamp,
+        source: "offline_sync",
+        metadata: item.metadata ?? {},
+      })),
+    }),
+  });
+
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    return { synced: 0, failed: batch.length, lastError: errBody.error ?? "Sync failed" };
+  }
+
+  const body = (await res.json()) as {
+    results?: Array<{ eventId: string; ok: boolean; error?: string }>;
+  };
+
+  let synced = 0;
+  let failed = 0;
+  let lastError: string | null = null;
+
+  for (const r of body.results ?? []) {
+    if (r.ok) {
+      await removeOfflineAttendance(r.eventId);
+      synced++;
+    } else {
+      failed++;
+      lastError = r.error ?? "Event rejected";
+    }
+  }
+
+  return { synced, failed, lastError };
+}
+
 /**
  * Haversine distance in metres between two WGS-84 coordinates.
  */
 export function distanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6_371_000;
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return haversineDistanceMeters(lat1, lon1, lat2, lon2);
 }
-

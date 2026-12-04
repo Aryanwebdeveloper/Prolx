@@ -26,6 +26,8 @@ import {
   type TodayAttendanceState,
   type UnresolvedSessionItem,
 } from "@/components/prolx-os/attendance-command-center";
+import { AttendanceTimeline } from "@/components/prolx-os/attendance-timeline";
+import { HrLiveAttendanceBoard, type LiveAttendancePayload } from "@/components/prolx-os/hr-live-attendance";
 import { CmsHub } from "@/components/prolx-os/cms-hub";
 import { DocumentsHub } from "@/components/prolx-os/documents-hub";
 import { LeaveEmployeeDashboard } from "@/components/prolx-os/leave-employee-dashboard";
@@ -315,15 +317,52 @@ export default async function WorkspacePage({
     }
 
     if (section === "jobs") {
-      const { data, error } = await supabase
-        .from("job_runs")
-        .select("id, job_name, status, started_at, finished_at, processed_count, error_code")
-        .order("started_at", { ascending: false })
-        .order("id", { ascending: false })
-        .range((page - 1) * 25, page * 25);
+      const [{ data, error }, attMetricsRes] = await Promise.all([
+        supabase
+          .from("job_runs")
+          .select("id, job_name, status, started_at, finished_at, processed_count, error_code")
+          .order("started_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range((page - 1) * 25, page * 25),
+        supabase.rpc("prolx_system_attendance_metrics", { p_org: grant.organization_id }),
+      ]);
+      const attMetrics = (attMetricsRes.data ?? {}) as {
+        active_sessions?: number;
+        stale_verifications?: number;
+        unverified_sessions?: number;
+        recent_events_1h?: number;
+        quarantined_events?: number;
+        open_intervals?: number;
+      };
       return (
         <>
-          <PageHeader title="System & Background Jobs" description="Database health, scheduled automation status, and manual job triggers." />
+          <PageHeader title="System & Background Jobs" description="Database health, attendance engine telemetry, scheduled automation status, and manual job triggers." />
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="rounded-xl border bg-card p-3.5 shadow-sm">
+              <p className="text-[11px] text-muted-foreground">Active Sessions</p>
+              <p className="mt-1 text-xl font-bold tabular-nums">{attMetrics.active_sessions ?? 0}</p>
+            </div>
+            <div className="rounded-xl border bg-card p-3.5 shadow-sm">
+              <p className="text-[11px] text-muted-foreground">Open Intervals</p>
+              <p className="mt-1 text-xl font-bold tabular-nums">{attMetrics.open_intervals ?? 0}</p>
+            </div>
+            <div className="rounded-xl border bg-card p-3.5 shadow-sm">
+              <p className="text-[11px] text-muted-foreground">Events (1h)</p>
+              <p className="mt-1 text-xl font-bold tabular-nums">{attMetrics.recent_events_1h ?? 0}</p>
+            </div>
+            <div className="rounded-xl border bg-card p-3.5 shadow-sm">
+              <p className="text-[11px] text-muted-foreground">Stale Evidence</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-amber-600">{attMetrics.stale_verifications ?? 0}</p>
+            </div>
+            <div className="rounded-xl border bg-card p-3.5 shadow-sm">
+              <p className="text-[11px] text-muted-foreground">Unverified Sessions</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-amber-600">{attMetrics.unverified_sessions ?? 0}</p>
+            </div>
+            <div className="rounded-xl border bg-card p-3.5 shadow-sm">
+              <p className="text-[11px] text-muted-foreground">Quarantined Events</p>
+              <p className="mt-1 text-xl font-bold tabular-nums">{attMetrics.quarantined_events ?? 0}</p>
+            </div>
+          </div>
           <div className="grid gap-4 lg:grid-cols-2">
             <Panel title="System health & integrations">
               <dl className="grid grid-cols-2 gap-3 text-sm">
@@ -717,7 +756,8 @@ export default async function WorkspacePage({
     if (section === "attendance") {
       const nowPkt = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Karachi" }));
       const canReconcile = workspace === "hr" || workspace === "executive";
-      const [{ data, error }, officesRes, monthlyRes, queueRes, overviewRes, wfhRes, policyRes, hrAccRes] = await Promise.all([
+      const canMonitor = canReconcile || workspace === "management" || workspace === "team";
+      const [{ data, error }, officesRes, monthlyRes, queueRes, overviewRes, wfhRes, policyRes, hrAccRes, liveRes] = await Promise.all([
         supabase.rpc("prolx_attendance", { ...scope, p_offset: scopedPage.p_offset }),
         workspace === "staff" ? supabase.rpc("prolx_offices", scope) : Promise.resolve({ data: [] }),
         supabase.rpc("prolx_attendance_monthly_report", { ...scope, p_year: nowPkt.getFullYear(), p_month: nowPkt.getMonth() + 1 }),
@@ -726,6 +766,7 @@ export default async function WorkspacePage({
         workspace === "staff" ? supabase.rpc("prolx_work_location_requests", scope) : Promise.resolve({ data: [] }),
         canReconcile ? supabase.rpc("prolx_get_attendance_policy", scope) : Promise.resolve({ data: null }),
         canReconcile ? supabase.rpc("prolx_accounts", { ...scope, p_offset: 0, p_search: "" }) : Promise.resolve({ data: [] }),
+        canMonitor ? supabase.rpc("prolx_hr_live_attendance", { ...scope, p_date: null, p_department_id: null, p_search: "" }) : Promise.resolve({ data: null }),
       ]);
       const history = (data ?? []) as Attendance[];
       const offices = (officesRes.data ?? []) as OfficeGeofence[];
@@ -737,12 +778,14 @@ export default async function WorkspacePage({
       const hrEmployees = ((hrAccRes.data ?? []) as { id: string; full_name: string | null; email: string | null; status: string; role: string }[])
         .filter((a) => a.status === "active" && a.role !== "client")
         .map((a) => ({ value: a.id, label: a.full_name || a.email || "Employee" }));
+      const liveBoardData = liveRes.data as LiveAttendancePayload | null;
+      const departmentList = Object.entries(departmentNames).map(([id, name]) => ({ id, name }));
 
       return (
         <div className="space-y-6">
           <PageHeader
             title="Attendance"
-            description={workspace === "staff" ? "Manage your daily check-in, breaks, location verification, and history." : "Monitor workforce attendance, resolve historical open sessions, and export monthly reports."}
+            description={workspace === "staff" ? "Automatic geofence verification, live working hours, daily timeline, and history." : "Monitor live workforce presence, resolve exceptions, and export monthly reports."}
           />
 
           {workspace === "staff" && page === 1 && !error && (
@@ -752,11 +795,18 @@ export default async function WorkspacePage({
                 today={staffOverview?.today ?? null}
                 openBreak={staffOverview?.openBreak ?? null}
                 offices={offices}
+                approvedWorkLocations={staffOverview?.approvedWorkLocations}
+                policy={staffOverview?.policy as any}
                 schedule={staffOverview?.schedule ?? null}
                 unresolvedSessions={queueRows.map((q) => ({ id: q.id, business_date: q.business_date, check_in: q.check_in, tracking_status: q.tracking_status }))}
               />
+              <AttendanceTimeline grant={grant} />
               <MyWorkLocationsPanel grant={grant} requests={myWfhRequests} />
             </>
+          )}
+
+          {canMonitor && liveBoardData && (
+            <HrLiveAttendanceBoard grant={grant} initialData={liveBoardData} departments={departmentList} />
           )}
 
           {canReconcile && (

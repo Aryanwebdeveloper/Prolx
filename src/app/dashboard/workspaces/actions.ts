@@ -24,7 +24,17 @@ const formSchema = z.discriminatedUnion("intent", [
   z.object({ intent: z.literal("task-status"), id: uuid, before: text(20), status: text(20) }),
   z.object({ intent: z.literal("lead"), name: text(160), email: z.email().max(254), source: optionalText(120) }),
   z.object({ intent: z.literal("lead-stage"), id: uuid, before: z.enum(leadStages), status: z.enum(leadStages) }),
-  z.object({ intent: z.literal("attendance"), id: uuid, status: z.enum(["check_in", "check_out", "start_break", "end_break"]), breakType: z.enum(["lunch", "prayer", "personal"]).nullable() }),
+  z.object({
+    intent: z.literal("attendance"),
+    id: uuid,
+    status: z.enum(["check_in", "check_out", "start_break", "end_break"]),
+    breakType: z.enum(["lunch", "prayer", "personal"]).nullable(),
+    lat: z.coerce.number().min(-90).max(90).nullable().optional(),
+    lng: z.coerce.number().min(-180).max(180).nullable().optional(),
+    accuracy: z.coerce.number().min(0).max(10000).nullable().optional(),
+    deviceSession: optionalText(128).optional(),
+    source: optionalText(40).optional(),
+  }),
   z.object({ intent: z.literal("leave-type"), name: text(80), tracks: z.enum(["true", "false"]) }),
   z.object({ intent: z.literal("leave-credit"), profile: uuid, type: uuid, hours: z.coerce.number().gt(0).lte(744) }),
   z.object({ intent: z.literal("leave-request"), type: uuid, from: z.iso.date(), to: z.iso.date(), hours: z.coerce.number().gt(0).lte(744) }),
@@ -66,6 +76,46 @@ const formSchema = z.discriminatedUnion("intent", [
   z.object({ intent: z.literal("work-location-review"), id: uuid, status: z.enum(["approved", "rejected", "revoked"]), note: optionalText(500) }),
   z.object({ intent: z.literal("hr-mark-attendance"), profile: uuid, date: z.iso.date(), status: z.enum(["present", "late", "absent", "half_day"]), workMode: z.enum(["office", "wfh", "field", "remote"]), checkIn: optionalText(20), checkOut: optionalText(20), reason: z.string().trim().min(5).max(500) }),
   z.object({ intent: z.literal("attendance-policy"), commencementDate: z.iso.date(), autoAbsence: z.enum(["true", "false"]), absenceGrace: z.coerce.number().int().min(0).max(720), lateGrace: z.coerce.number().int().min(0).max(180), halfDayMinutes: z.coerce.number().int().min(60).max(720), gpsRequired: z.enum(["true", "false"]), entryRadius: z.coerce.number().int().min(25).max(1000), exitRadius: z.coerce.number().int().min(50).max(1500), lockedBefore: optionalDate }),
+  z.object({
+    intent: z.literal("attendance-policy-v3"),
+    commencementDate: z.iso.date(),
+    autoAbsence: z.enum(["true", "false"]),
+    absenceGrace: z.coerce.number().int().min(0).max(720),
+    lateGrace: z.coerce.number().int().min(0).max(180),
+    halfDayMinutes: z.coerce.number().int().min(60).max(720),
+    gpsRequired: z.enum(["true", "false"]),
+    autoLocationVerification: z.enum(["true", "false"]),
+    autoCheckin: z.enum(["true", "false"]),
+    autoExit: z.enum(["true", "false"]),
+    autoReentry: z.enum(["true", "false"]),
+    autoPauseOnExit: z.enum(["true", "false"]),
+    entryRadius: z.coerce.number().int().min(25).max(1000),
+    exitRadius: z.coerce.number().int().min(25).max(1500),
+    gpsAccuracy: z.coerce.number().int().min(5).max(500),
+    entryConfirmSec: z.coerce.number().int().min(0).max(900),
+    exitConfirmSec: z.coerce.number().int().min(0).max(900),
+    heartbeatSec: z.coerce.number().int().min(15).max(300),
+    staleSec: z.coerce.number().int().min(60).max(900),
+    unverifiedSec: z.coerce.number().int().min(120).max(3600),
+    monitoringStart: text(10).default("07:00"),
+    monitoringEnd: text(10).default("22:00"),
+    overtimeThreshold: z.coerce.number().int().min(0).max(240),
+    overtimeApprovalRequired: z.enum(["true", "false"]),
+    retentionDays: z.coerce.number().int().min(7).max(3650),
+    lockedBefore: optionalDate,
+  }),
+  z.object({
+    intent: z.literal("hr-reconcile-interval"),
+    id: uuid,
+    category: z.enum(["office_presence", "outside_office", "unverified", "remote_work", "outdoor_duty"]),
+    reason: z.string().trim().min(5).max(500),
+  }),
+  z.object({
+    intent: z.literal("hr-approve-overtime"),
+    id: uuid,
+    approvedMinutes: z.coerce.number().int().min(0).max(720),
+    reason: z.string().trim().min(5).max(500),
+  }),
   z.object({ intent: z.literal("attendance-reset"), commencementDate: z.iso.date(), preserveToday: z.enum(["true", "false"]), reason: z.string().trim().min(5).max(500) }),
 ]);
 
@@ -115,6 +165,7 @@ export async function mutateWorkspace(_: MutationState, form: FormData): Promise
     note: form.get("note") || null,
     checkIn: form.get("checkIn") || null,
     lockedBefore: form.get("lockedBefore") || null,
+    deviceSession: form.get("deviceSession") || null,
   });
 
   if (!context.success || !payload.success) {
@@ -143,6 +194,9 @@ export async function mutateWorkspace(_: MutationState, form: FormData): Promise
     "work-location-review": ["executive", "hr"],
     "hr-mark-attendance": ["executive", "hr"],
     "attendance-policy": ["executive"],
+    "attendance-policy-v3": ["executive"],
+    "hr-reconcile-interval": ["executive", "hr"],
+    "hr-approve-overtime": ["executive", "hr"],
     "attendance-reset": ["executive"],
     "change-request": ["client"],
     invoice: ["executive", "finance"],
@@ -170,7 +224,17 @@ export async function mutateWorkspace(_: MutationState, form: FormData): Promise
       case "task-status": return supabase.rpc("prolx_update_task", { ...departmentScope, p_id: values.id, p_before: values.before, p_status: values.status });
       case "lead": return supabase.rpc("prolx_save_lead", { ...scope, p_id: null, p_name: values.name, p_email: values.email, p_source: values.source, p_before: null, p_stage: null });
       case "lead-stage": return supabase.rpc("prolx_save_lead", { ...scope, p_id: values.id, p_name: null, p_email: null, p_source: null, p_before: values.before, p_stage: values.status });
-      case "attendance": return supabase.rpc("prolx_record_attendance", { p_org: scope.p_org, p_event: values.id, p_type: values.status, p_break: values.breakType });
+      case "attendance": return supabase.rpc("prolx_record_attendance_v3", {
+        p_org: scope.p_org,
+        p_event: values.id,
+        p_type: values.status,
+        p_break: values.breakType,
+        p_lat: values.lat ?? null,
+        p_lng: values.lng ?? null,
+        p_accuracy: values.accuracy ?? null,
+        p_device_session: values.deviceSession ?? null,
+        p_source: values.source ?? "manual",
+      });
       case "leave-type": return supabase.rpc("prolx_create_leave_type", { ...scope, p_name: values.name, p_tracks: values.tracks === "true" });
       case "leave-credit": return supabase.rpc("prolx_credit_leave", { ...scope, p_employee: values.profile, p_type: values.type, p_hours: values.hours });
       case "leave-request": return supabase.rpc("prolx_request_leave", { p_org: scope.p_org, p_type: values.type, p_from: values.from, p_to: values.to, p_hours: values.hours });
@@ -221,6 +285,36 @@ export async function mutateWorkspace(_: MutationState, form: FormData): Promise
       case "work-location-review": return supabase.rpc("prolx_review_work_location_request", { ...scope, p_id: values.id, p_status: values.status, p_note: values.note });
       case "hr-mark-attendance": return supabase.rpc("prolx_hr_mark_attendance", { ...scope, p_profile: values.profile, p_date: values.date, p_status: values.status, p_check_in: values.checkIn, p_check_out: values.checkOut, p_work_mode: values.workMode, p_reason: values.reason });
       case "attendance-policy": return supabase.rpc("prolx_update_attendance_policy", { p_org: scope.p_org, p_commencement_date: values.commencementDate, p_auto_absence: values.autoAbsence === "true", p_absence_grace: values.absenceGrace, p_late_grace: values.lateGrace, p_half_day_minutes: values.halfDayMinutes, p_gps_required: values.gpsRequired === "true", p_entry_radius: values.entryRadius, p_exit_radius: values.exitRadius, p_locked_before: values.lockedBefore });
+      case "attendance-policy-v3": return supabase.rpc("prolx_update_attendance_policy_v3", {
+        p_org: scope.p_org,
+        p_commencement_date: values.commencementDate,
+        p_auto_absence: values.autoAbsence === "true",
+        p_absence_grace: values.absenceGrace,
+        p_late_grace: values.lateGrace,
+        p_half_day_minutes: values.halfDayMinutes,
+        p_gps_required: values.gpsRequired === "true",
+        p_auto_location_verification: values.autoLocationVerification === "true",
+        p_auto_checkin: values.autoCheckin === "true",
+        p_auto_exit: values.autoExit === "true",
+        p_auto_reentry: values.autoReentry === "true",
+        p_auto_pause_on_exit: values.autoPauseOnExit === "true",
+        p_entry_radius: values.entryRadius,
+        p_exit_radius: values.exitRadius,
+        p_gps_accuracy: values.gpsAccuracy,
+        p_entry_confirm_sec: values.entryConfirmSec,
+        p_exit_confirm_sec: values.exitConfirmSec,
+        p_heartbeat_sec: values.heartbeatSec,
+        p_stale_sec: values.staleSec,
+        p_unverified_sec: values.unverifiedSec,
+        p_monitoring_start: values.monitoringStart,
+        p_monitoring_end: values.monitoringEnd,
+        p_overtime_threshold: values.overtimeThreshold,
+        p_overtime_approval_required: values.overtimeApprovalRequired === "true",
+        p_retention_days: values.retentionDays,
+        p_locked_before: values.lockedBefore,
+      });
+      case "hr-reconcile-interval": return supabase.rpc("prolx_hr_reconcile_interval", { ...scope, p_interval_id: values.id, p_new_category: values.category, p_reason: values.reason });
+      case "hr-approve-overtime": return supabase.rpc("prolx_hr_approve_overtime", { ...scope, p_attendance_id: values.id, p_approved_minutes: values.approvedMinutes, p_reason: values.reason });
       case "attendance-reset": return supabase.rpc("prolx_execute_attendance_reset", { p_org: scope.p_org, p_commencement_date: values.commencementDate, p_preserve_today: values.preserveToday === "true", p_reason: values.reason });
     }
   })();

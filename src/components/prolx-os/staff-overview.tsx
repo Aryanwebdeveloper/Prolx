@@ -61,6 +61,8 @@ export type StaffOverviewPayload = {
     end_time: string;
     schedule_type: string;
   } | null;
+  policy?: Record<string, unknown> | null;
+  approvedWorkLocations?: import("@/lib/prolx-os/attendance-types").AuthorizedWorkLocation[];
 };
 
 export function StaffOverview({
@@ -129,6 +131,8 @@ export function StaffOverview({
         today={overview.today}
         openBreak={overview.openBreak}
         offices={offices}
+        approvedWorkLocations={overview.approvedWorkLocations}
+        policy={overview.policy as any}
         schedule={overview.schedule}
         unresolvedSessions={unresolvedSessions}
       />
