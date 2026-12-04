@@ -68,6 +68,18 @@ export function evaluateGeofence(
   const maxAccuracy = chosen.gps_accuracy_m || policy.gps_accuracy_m || 50;
 
   if (obs.accuracyMeters > maxAccuracy) {
+    // If clearly far outside even accounting for reported uncertainty (e.g. 35,018m - 131m >= 200m),
+    // classify as distant_outside_low_accuracy instead of Boundary / Rechecking.
+    if (bestDistance - obs.accuracyMeters >= exitRadius) {
+      return {
+        classification: "distant_outside_low_accuracy",
+        location: chosen,
+        distanceMeters: Math.round(bestDistance),
+        accuracyMeters: Math.round(obs.accuracyMeters),
+        effectiveEntryRadius: entryRadius,
+        effectiveExitRadius: exitRadius,
+      };
+    }
     return {
       classification: "low_accuracy",
       location: chosen,
@@ -229,8 +241,32 @@ export function stepGeofenceMachine(
     lastLocationName: evaluation.location?.name ?? ctx.lastLocationName,
   };
 
-  if (evaluation.classification === "low_accuracy" || evaluation.classification === "boundary_uncertain") {
-    // Do NOT confirm exit or entry on noisy/boundary data, and do NOT reset confirmedState to outside.
+  if (evaluation.classification === "distant_outside_low_accuracy") {
+    return {
+      next: {
+        ...base,
+        confirmedState:
+          ctx.confirmedState === "Inside Office"
+            ? "Location Unverified"
+            : "Outside Office — Verification Pending",
+        candidateState: "Outside Office — Verification Pending",
+      },
+      action: { type: "none" },
+    };
+  }
+
+  if (evaluation.classification === "low_accuracy") {
+    return {
+      next: {
+        ...base,
+        candidateState: "Location Unverified",
+      },
+      action: { type: "none" },
+    };
+  }
+
+  if (evaluation.classification === "boundary_uncertain") {
+    // True boundary uncertainty (accurate GPS between entryRadius and exitRadius).
     return {
       next: {
         ...base,

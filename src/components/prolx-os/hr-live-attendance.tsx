@@ -43,18 +43,24 @@ export type LiveEmployeeRow = {
   attendance_id: string | null;
   presence_bucket: string;
   on_break: boolean;
+  full_day_leave?: boolean;
+  partial_day_leave?: boolean;
+  approved_leave_hours?: number;
   location_state: string | null;
   work_location_name: string | null;
   check_in: string | null;
   check_out: string | null;
+  checkout_reason?: string | null;
   latest_exit_at: string | null;
   latest_reentry_at: string | null;
   last_verified_at: string | null;
+  last_heartbeat_at?: string | null;
   verified_work_minutes: number;
   outside_office_minutes: number;
   break_minutes: number;
   unverified_minutes: number;
   approved_external_minutes: number;
+  total_elapsed_minutes?: number;
   potential_overtime_minutes: number;
   approved_overtime_minutes: number;
 };
@@ -119,14 +125,14 @@ function fmtMins(mins: number) {
 }
 
 const BUCKET_BADGE: Record<string, { label: string; status: string }> = {
-  inside_office: { label: "Inside Office", status: "present" },
-  outside_office: { label: "Outside Office", status: "pending" },
+  inside_office: { label: "Verified Inside Office", status: "present" },
+  outside_office: { label: "Confirmed Outside Office", status: "pending" },
   location_unverified: { label: "Location Unverified", status: "late" },
-  approved_remote: { label: "Remote Work", status: "present" },
-  approved_outdoor: { label: "Outdoor Duty", status: "present" },
+  approved_remote: { label: "Approved Remote Work", status: "present" },
+  approved_outdoor: { label: "Approved Outdoor Work", status: "present" },
   not_checked_in: { label: "Not Checked In", status: "idle" },
-  checked_out: { label: "Checked Out", status: "checked_out" },
-  approved_leave: { label: "On Leave", status: "pending" },
+  checked_out: { label: "Shift Completed", status: "checked_out" },
+  approved_leave: { label: "Full-Day Approved Leave", status: "pending" },
   absent: { label: "Absent", status: "absent" },
 };
 
@@ -284,28 +290,30 @@ export function HrLiveAttendanceBoard({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
           <div className="rounded-xl border bg-muted/30 p-3">
             <p className="text-[11px] text-muted-foreground">Active Eligible</p>
             <p className="mt-0.5 text-xl font-bold tabular-nums">{s.active_employees}</p>
           </div>
           <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 dark:border-emerald-900 dark:bg-emerald-950/20">
-            <p className="text-[11px] text-emerald-700 dark:text-emerald-300">Inside Office</p>
+            <p className="text-[11px] text-emerald-700 dark:text-emerald-300">Verified Inside Office</p>
             <p className="mt-0.5 text-xl font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{s.inside_office}</p>
           </div>
+          <div className="rounded-xl border border-orange-200 bg-orange-50/50 p-3 dark:border-orange-900 dark:bg-orange-950/20">
+            <p className="text-[11px] text-orange-700 dark:text-orange-300">Confirmed Outside</p>
+            <p className="mt-0.5 text-xl font-bold tabular-nums text-orange-700 dark:text-orange-300">{s.outside_office}</p>
+          </div>
           <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 dark:border-amber-900 dark:bg-amber-950/20">
-            <p className="text-[11px] text-amber-700 dark:text-amber-300">Outside / Unverified</p>
-            <p className="mt-0.5 text-xl font-bold tabular-nums text-amber-700 dark:text-amber-300">
-              {s.outside_office + s.location_unverified}
-            </p>
+            <p className="text-[11px] text-amber-700 dark:text-amber-300">Location Unverified</p>
+            <p className="mt-0.5 text-xl font-bold tabular-nums text-amber-700 dark:text-amber-300">{s.location_unverified}</p>
           </div>
           <div className="rounded-xl border bg-muted/30 p-3">
             <p className="text-[11px] text-muted-foreground">Remote / Outdoor</p>
             <p className="mt-0.5 text-xl font-bold tabular-nums">{s.approved_remote + s.approved_outdoor}</p>
           </div>
           <div className="rounded-xl border bg-muted/30 p-3">
-            <p className="text-[11px] text-muted-foreground">On Break (Overlapping)</p>
-            <p className="mt-0.5 text-xl font-bold tabular-nums">{s.on_break}</p>
+            <p className="text-[11px] text-muted-foreground">On Break / Completed</p>
+            <p className="mt-0.5 text-xl font-bold tabular-nums">{s.on_break} / {s.checked_out}</p>
           </div>
           <div className="rounded-xl border bg-muted/30 p-3">
             <p className="text-[11px] text-muted-foreground">Leave / Absent / Idle</p>
@@ -357,6 +365,9 @@ export function HrLiveAttendanceBoard({
                         <div className="flex flex-wrap items-center gap-1">
                           <StatusBadge status={badge.status} label={badge.label} />
                           {emp.on_break && <StatusBadge status="pending" label="On Break" />}
+                          {emp.partial_day_leave && (
+                            <StatusBadge status="pending" label={`Partial Leave (${emp.approved_leave_hours}h)`} />
+                          )}
                         </div>
                       </td>
                       <td className="px-3 py-2.5 text-muted-foreground">{emp.work_location_name ?? "—"}</td>
@@ -404,23 +415,32 @@ export function HrLiveAttendanceBoard({
           {!drawerLoading && drawerData && (
             <div className="mt-5 space-y-5 text-xs">
               {selectedEmp && (
-                <div className="grid grid-cols-2 gap-2 rounded-xl border bg-muted/30 p-3 sm:grid-cols-4">
-                  <div>
-                    <p className="text-muted-foreground">Verified Work</p>
-                    <p className="font-semibold text-emerald-700 dark:text-emerald-400">{fmtMins(selectedEmp.verified_work_minutes)}</p>
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2 rounded-xl border bg-muted/30 p-3 sm:grid-cols-4">
+                    <div>
+                      <p className="text-muted-foreground">Verified Work</p>
+                      <p className="font-semibold text-emerald-700 dark:text-emerald-400">{fmtMins(selectedEmp.verified_work_minutes)}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Outside Office</p>
+                      <p className="font-semibold">{fmtMins(selectedEmp.outside_office_minutes)}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Breaks</p>
+                      <p className="font-semibold">{fmtMins(selectedEmp.break_minutes)}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Unverified</p>
+                      <p className="font-semibold text-amber-700 dark:text-amber-400">{fmtMins(selectedEmp.unverified_minutes)}</p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-muted-foreground">Outside Office</p>
-                    <p className="font-semibold">{fmtMins(selectedEmp.outside_office_minutes)}</p>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground">Breaks</p>
-                    <p className="font-semibold">{fmtMins(selectedEmp.break_minutes)}</p>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground">Unverified</p>
-                    <p className="font-semibold text-amber-700 dark:text-amber-400">{fmtMins(selectedEmp.unverified_minutes)}</p>
-                  </div>
+                  {(selectedEmp.checkout_reason || selectedEmp.total_elapsed_minutes != null) && (
+                    <p className="text-muted-foreground">
+                      Elapsed: <strong>{fmtMins(selectedEmp.total_elapsed_minutes ?? 0)}</strong>
+                      {selectedEmp.checkout_reason ? ` · Checkout reason: ${selectedEmp.checkout_reason}` : ""}
+                      {selectedEmp.partial_day_leave ? ` · Partial-day leave: ${selectedEmp.approved_leave_hours}h` : ""}
+                    </p>
+                  )}
                 </div>
               )}
 

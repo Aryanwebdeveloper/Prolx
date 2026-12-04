@@ -6,6 +6,7 @@ export type LocationVerificationState =
   | "Boundary / Rechecking"
   | "Exit Pending"
   | "Outside Office"
+  | "Outside Office — Verification Pending"
   | "Entry Pending"
   | "Location Unverified"
   | "GPS Unavailable"
@@ -41,6 +42,7 @@ export type AttendancePolicy30 = {
   entry_confirmation_seconds: number;
   exit_confirmation_seconds: number;
   heartbeat_interval_seconds: number;
+  gps_freshness_seconds?: number;
   stale_evidence_seconds: number;
   unverified_warning_seconds: number;
   monitoring_start_time: string;
@@ -76,7 +78,13 @@ export type GpsObservation = {
 };
 
 export type GeofenceEvaluation = {
-  classification: "strong_inside" | "strong_outside" | "boundary_uncertain" | "low_accuracy" | "no_locations";
+  classification:
+    | "strong_inside"
+    | "strong_outside"
+    | "distant_outside_low_accuracy"
+    | "boundary_uncertain"
+    | "low_accuracy"
+    | "no_locations";
   location: AuthorizedWorkLocation | null;
   distanceMeters: number | null;
   accuracyMeters: number;

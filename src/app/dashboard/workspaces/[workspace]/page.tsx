@@ -799,6 +799,7 @@ export default async function WorkspacePage({
                 policy={staffOverview?.policy as any}
                 schedule={staffOverview?.schedule ?? null}
                 unresolvedSessions={queueRows.map((q) => ({ id: q.id, business_date: q.business_date, check_in: q.check_in, tracking_status: q.tracking_status }))}
+                todayApprovedLeaveHours={staffOverview?.todayApprovedLeaveHours}
               />
               <AttendanceTimeline grant={grant} />
               <MyWorkLocationsPanel grant={grant} requests={myWfhRequests} />

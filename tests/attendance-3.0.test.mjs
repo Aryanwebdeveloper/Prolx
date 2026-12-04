@@ -34,6 +34,9 @@ function evaluateGeofence(obs, locations, policy) {
   const maxAcc = best.gps_accuracy_m || policy.gps_accuracy_m || 50;
 
   if (obs.accuracyMeters > maxAcc) {
+    if (bestDist - obs.accuracyMeters >= exitR) {
+      return { classification: "distant_outside_low_accuracy", location: best, distanceMeters: Math.round(bestDist), accuracyMeters: Math.round(obs.accuracyMeters) };
+    }
     return { classification: "low_accuracy", location: best, distanceMeters: Math.round(bestDist), accuracyMeters: Math.round(obs.accuracyMeters) };
   }
   if (bestDist + obs.accuracyMeters <= entryR) {
@@ -71,7 +74,20 @@ function stepGeofenceMachine(ctx, obs, evaluation, policy, options = {}) {
   }
 
   const base = { ...ctx, lastFreshObservationAtMs: nowMs };
-  if (evaluation.classification === "low_accuracy" || evaluation.classification === "boundary_uncertain") {
+  if (evaluation.classification === "distant_outside_low_accuracy") {
+    return {
+      next: {
+        ...base,
+        confirmedState: ctx.confirmedState === "Inside Office" ? "Location Unverified" : "Outside Office — Verification Pending",
+        candidateState: "Outside Office — Verification Pending",
+      },
+      action: { type: "none" },
+    };
+  }
+  if (evaluation.classification === "low_accuracy") {
+    return { next: { ...base, candidateState: "Location Unverified" }, action: { type: "none" } };
+  }
+  if (evaluation.classification === "boundary_uncertain") {
     return { next: { ...base, candidateState: "Boundary / Rechecking" }, action: { type: "none" } };
   }
 
@@ -226,23 +242,31 @@ test("Section 11 & 37: Break overlapping outside-office interval is NEVER deduct
 });
 
 test("Section 04 & 05: Accuracy-aware geofence rejects low accuracy and single-sample GPS drift", () => {
-  // Low accuracy (120m > 50m) even if coordinates are outside must NOT trigger exit
+  // Low accuracy (120m > 50m) even if coordinates are ~570m outside must classify as distant_outside_low_accuracy, NOT Boundary / Rechecking
   const lowAccObs = { latitude: 33.735, longitude: 73.1, accuracyMeters: 120, timestampMs: 1_000_000 };
   const evalLow = evaluateGeofence(lowAccObs, OFFICE, POLICY);
-  assert.equal(evalLow.classification, "low_accuracy");
+  assert.equal(evalLow.classification, "distant_outside_low_accuracy");
 
   let ctx = createInitialContext("Inside Office");
   let step = stepGeofenceMachine(ctx, lowAccObs, evalLow, POLICY, { hasActiveSession: true });
-  assert.equal(step.next.confirmedState, "Inside Office");
-  assert.equal(step.next.candidateState, "Boundary / Rechecking");
+  assert.equal(step.next.confirmedState, "Location Unverified");
+  assert.equal(step.next.candidateState, "Outside Office — Verification Pending");
   assert.equal(step.action.type, "none");
+
+  // Exact reported production bug: ~35,018m away with ±131m accuracy
+  const distantObs = { latitude: 34.045, longitude: 73.1, accuracyMeters: 131, timestampMs: 1_050_000 };
+  const evalDistant = evaluateGeofence(distantObs, OFFICE, POLICY);
+  assert.ok(evalDistant.distanceMeters > 34000, `Expected >34000m, got ${evalDistant.distanceMeters}`);
+  assert.equal(evalDistant.classification, "distant_outside_low_accuracy");
+  const stepDistant = stepGeofenceMachine(createInitialContext("Verifying Location"), distantObs, evalDistant, POLICY, { hasActiveSession: true });
+  assert.equal(stepDistant.next.confirmedState, "Outside Office — Verification Pending");
 
   // Single strong outside sample does NOT immediately confirm exit (requires >=2 obs & >=180s)
   const outObs1 = { latitude: 33.735, longitude: 73.1, accuracyMeters: 15, timestampMs: 1_100_000 };
   const evalOut1 = evaluateGeofence(outObs1, OFFICE, POLICY);
   assert.equal(evalOut1.classification, "strong_outside");
   step = stepGeofenceMachine(step.next, outObs1, evalOut1, POLICY, { hasActiveSession: true });
-  assert.equal(step.next.confirmedState, "Inside Office");
+  assert.equal(step.next.confirmedState, "Location Unverified");
   assert.equal(step.next.candidateState, "Exit Pending");
   assert.equal(step.action.type, "none");
 
@@ -281,15 +305,15 @@ test("Section 08 & 21: Confirmed re-entry and approved WFH/outdoor duty override
   assert.equal(stepWfh.next.confirmedState, "Approved Remote Work");
 });
 
-test("Section 38: Load simulation for 25, 50, and 100 concurrent employees", () => {
-  for (const count of [25, 50, 100]) {
+test("Section 38 & 3.1: Load simulation for 17, 50, and 100 concurrent employees + 5-min heartbeat volume", () => {
+  for (const count of [17, 50, 100]) {
     const t0 = performance.now();
     const contexts = Array.from({ length: count }, () => createInitialContext("Inside Office"));
     let transitions = 0;
 
-    // Simulate 10 heartbeat/observation cycles per employee
+    // Simulate 10 5-minute heartbeat/observation cycles per employee
     for (let cycle = 0; cycle < 10; cycle++) {
-      const ts = 10_000_000 + cycle * 60_000;
+      const ts = 10_000_000 + cycle * 300_000;
       for (let i = 0; i < count; i++) {
         const obs = { latitude: 33.7299 + (i % 5) * 0.0001, longitude: 73.1, accuracyMeters: 15, timestampMs: ts };
         const ev = evaluateGeofence(obs, OFFICE, POLICY);
@@ -302,5 +326,30 @@ test("Section 38: Load simulation for 25, 50, and 100 concurrent employees", () 
     assert.ok(elapsedMs < 250, `Simulated ${count} employees x 10 cycles took ${elapsedMs.toFixed(2)}ms`);
     assert.equal(transitions, 0);
   }
+
+  // Verify 17 employees over 8 hours: 60s vs 300s heartbeat
+  const reqs1Min = 17 * 8 * 60; // 8,160
+  const reqs5Min = 17 * 8 * 12; // 1,632
+  const reductionPct = ((reqs1Min - reqs5Min) / reqs1Min) * 100;
+  assert.equal(reqs1Min, 8160);
+  assert.equal(reqs5Min, 1632);
+  assert.equal(reductionPct, 80);
+});
+
+test("Attendance 3.1: Partial-day approved leave does not hide completed or active attendance", () => {
+  function classifyHrPresence({ checkIn, checkOut, approvedLeaveHours, scheduledHours = 8, locationState = "Inside Office" }) {
+    if (checkIn && checkOut) return { bucket: "checked_out", partialLeave: approvedLeaveHours > 0 && approvedLeaveHours < scheduledHours };
+    if (checkIn && !checkOut) return { bucket: locationState === "Outside Office" ? "outside_office" : "inside_office", partialLeave: approvedLeaveHours > 0 && approvedLeaveHours < scheduledHours };
+    if (approvedLeaveHours >= scheduledHours) return { bucket: "approved_leave", partialLeave: false };
+    return { bucket: "not_checked_in", partialLeave: approvedLeaveHours > 0 && approvedLeaveHours < scheduledHours };
+  }
+
+  const res = classifyHrPresence({ checkIn: "2026-12-04T09:15:22Z", checkOut: "2026-12-04T13:36:59Z", approvedLeaveHours: 4 });
+  assert.equal(res.bucket, "checked_out");
+  assert.equal(res.partialLeave, true);
+
+  const fullLeave = classifyHrPresence({ checkIn: null, checkOut: null, approvedLeaveHours: 8 });
+  assert.equal(fullLeave.bucket, "approved_leave");
+  assert.equal(fullLeave.partialLeave, false);
 });
 

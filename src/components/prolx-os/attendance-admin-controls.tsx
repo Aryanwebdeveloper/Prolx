@@ -213,8 +213,8 @@ export function AttendancePolicyAndResetPanel({
           <Field label="Max GPS uncertainty (m)" name="gpsAccuracy" type="number" value={String(policy.gps_accuracy_m ?? 50)} required />
           <Field label="Entry confirmation (sec)" name="entryConfirmSec" type="number" value={String(policy.entry_confirmation_seconds ?? 120)} required />
           <Field label="Exit confirmation (sec)" name="exitConfirmSec" type="number" value={String(policy.exit_confirmation_seconds ?? 180)} required />
-          <Field label="Heartbeat interval (sec)" name="heartbeatSec" type="number" value={String(policy.heartbeat_interval_seconds ?? 60)} required />
-          <Field label="Stale warning (sec)" name="staleSec" type="number" value={String(policy.stale_evidence_seconds ?? 180)} required />
+          <Field label="Heartbeat interval (sec)" name="heartbeatSec" type="number" value={String(policy.heartbeat_interval_seconds ?? 300)} required />
+          <Field label="Stale warning (sec)" name="staleSec" type="number" value={String(policy.stale_evidence_seconds ?? 420)} required />
           <Field label="Unverified threshold (sec)" name="unverifiedSec" type="number" value={String(policy.unverified_warning_seconds ?? 600)} required />
           <Field label="Monitoring start (PKT)" name="monitoringStart" type="time" value={(policy.monitoring_start_time ?? "07:00").slice(0, 5)} required />
           <Field label="Monitoring end (PKT)" name="monitoringEnd" type="time" value={(policy.monitoring_end_time ?? "22:00").slice(0, 5)} required />

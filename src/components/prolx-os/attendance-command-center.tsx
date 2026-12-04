@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -55,8 +56,10 @@ export type TodayAttendanceState = {
   work_mode?: string | null;
   work_location_name?: string | null;
   last_verified_at?: string | null;
+  last_heartbeat_at?: string | null;
   last_distance_m?: number | null;
   last_accuracy_m?: number | null;
+  checkout_reason?: string | null;
   latest_exit_at?: string | null;
   latest_reentry_at?: string | null;
   office_presence_minutes?: number;
@@ -121,6 +124,7 @@ function getLocationBadgeTone(state: LocationVerificationState): "present" | "pe
     case "Approved Outdoor Duty":
       return "present";
     case "Outside Office":
+    case "Outside Office — Verification Pending":
     case "Exit Pending":
     case "Entry Pending":
     case "Boundary / Rechecking":
@@ -143,6 +147,7 @@ export function AttendanceCommandCenter(props: {
   policy?: Partial<AttendancePolicy30> | null;
   schedule?: { name: string; start_time: string; end_time: string; schedule_type: string } | null;
   unresolvedSessions?: UnresolvedSessionItem[];
+  todayApprovedLeaveHours?: number;
 }) {
   const existingCtx = useAttendanceLocation();
 
@@ -185,6 +190,7 @@ export function AttendanceCommandCenter(props: {
       isCheckedOut={isCheckedOut}
       approvedWorkMode={approvedWorkMode}
       initialLocationState={(props.today?.location_state as LocationVerificationState) || "Waiting for Location"}
+      initialLastSyncIso={props.today?.last_heartbeat_at ?? null}
     >
       <AttendanceCommandCenterInner {...props} />
     </AttendanceLocationProvider>
@@ -198,6 +204,7 @@ function AttendanceCommandCenterInner({
   policy,
   schedule,
   unresolvedSessions = [],
+  todayApprovedLeaveHours = 0,
 }: {
   grant: WorkspaceGrant;
   today: TodayAttendanceState;
@@ -207,7 +214,9 @@ function AttendanceCommandCenterInner({
   policy?: Partial<AttendancePolicy30> | null;
   schedule?: { name: string; start_time: string; end_time: string; schedule_type: string } | null;
   unresolvedSessions?: UnresolvedSessionItem[];
+  todayApprovedLeaveHours?: number;
 }) {
+  const router = useRouter();
   const loc = useAttendanceLocation()!;
   const [state, formAction, pending] = useActionState(mutateWorkspace, initialState);
   const [corrState, corrAction, corrPending] = useActionState(mutateWorkspace, initialState);
@@ -227,6 +236,14 @@ function AttendanceCommandCenterInner({
   const isCheckedIn = Boolean(today?.check_in && !today?.check_out);
   const isOnBreak = Boolean(isCheckedIn && openBreak);
   const isCheckedOut = Boolean(today?.check_in && today?.check_out);
+  const hasPartialLeave = todayApprovedLeaveHours > 0 && todayApprovedLeaveHours < ((today?.scheduled_minutes ?? 480) / 60);
+  const hasVerifiedWorkingInterval = Boolean(
+    isCheckedIn &&
+      !isOnBreak &&
+      (loc.confirmedState === "Inside Office" ||
+        loc.confirmedState === "Approved Remote Work" ||
+        loc.confirmedState === "Approved Outdoor Duty")
+  );
 
   // Live 1-second local UI timer (zero network requests!)
   useEffect(() => {
@@ -346,30 +363,36 @@ function AttendanceCommandCenterInner({
     setCorrOpen(true);
   }
 
-  const sessionLabel = isOnBreak
-    ? "On break"
-    : isCheckedIn
-      ? loc.confirmedState === "Outside Office"
-        ? "Checked in · Outside Office (Paused)"
-        : loc.confirmedState === "Location Unverified"
-          ? "Checked in · Location Unverified"
-          : "Checked in · Working"
-      : isCheckedOut
-        ? "Shift completed"
-        : "Not checked in";
+  const sessionLabel = isCheckedOut
+    ? "Shift Completed"
+    : isOnBreak
+      ? "Checked In — On Break"
+      : isCheckedIn
+        ? loc.confirmedState === "Inside Office" ||
+          loc.confirmedState === "Approved Remote Work" ||
+          loc.confirmedState === "Approved Outdoor Duty"
+          ? `Checked In — ${loc.confirmedState}`
+          : loc.confirmedState === "Outside Office" || loc.confirmedState === "Outside Office — Verification Pending"
+            ? "Checked In — Outside Office"
+            : "Checked In — Location Unverified"
+        : "Not Checked In";
 
-  const sessionStatusKey = isOnBreak
-    ? "pending"
-    : isCheckedIn
-      ? loc.confirmedState === "Outside Office" || loc.confirmedState === "Location Unverified"
-        ? "pending"
-        : "present"
-      : isCheckedOut
-        ? "checked_out"
-        : "idle";
+  const sessionStatusKey = isCheckedOut
+    ? "checked_out"
+    : isOnBreak
+      ? "pending"
+      : hasVerifiedWorkingInterval
+        ? "present"
+        : isCheckedIn
+          ? "pending"
+          : "idle";
 
-  const isPausedOutside = isCheckedIn && loc.confirmedState === "Outside Office";
-  const isUnverified = isCheckedIn && loc.confirmedState === "Location Unverified";
+  const isPausedOutside =
+    isCheckedIn &&
+    (loc.confirmedState === "Outside Office" || loc.confirmedState === "Outside Office — Verification Pending");
+  const isUnverified =
+    isCheckedIn &&
+    (loc.confirmedState === "Location Unverified" || loc.confirmedState === "GPS Unavailable");
 
   return (
     <div className="space-y-4">
@@ -440,6 +463,12 @@ function AttendanceCommandCenterInner({
                 status={getLocationBadgeTone(loc.confirmedState)}
                 label={loc.confirmedState}
               />
+              {hasPartialLeave && (
+                <StatusBadge
+                  status="pending"
+                  label={`Partial-Day Leave (${todayApprovedLeaveHours}h)`}
+                />
+              )}
               {loc.candidateState !== loc.confirmedState && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
                   {loc.candidateState}
@@ -599,8 +628,13 @@ function AttendanceCommandCenterInner({
             )}
 
             <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="ghost" size="sm" onClick={() => router.refresh()} className="h-8 text-xs">
+                <RefreshCw size={13} className="mr-1.5 text-[#008C83]" aria-hidden="true" />
+                Refresh Status
+              </Button>
               {(loc.confirmedState === "GPS Unavailable" ||
                 loc.confirmedState === "Location Unverified" ||
+                loc.confirmedState === "Outside Office — Verification Pending" ||
                 loc.isStale) && (
                 <Button type="button" variant="ghost" size="sm" onClick={loc.requestLocationNow} className="h-8 text-xs">
                   <RefreshCw size={13} className="mr-1.5 text-[#008C83]" aria-hidden="true" />
@@ -683,7 +717,7 @@ function AttendanceCommandCenterInner({
               {loc.isOnline ? (
                 <>
                   <Wifi size={14} className="text-emerald-600" aria-hidden="true" />
-                  <span>Online</span>
+                  <span>{loc.syncStatus}</span>
                 </>
               ) : (
                 <>
@@ -696,18 +730,34 @@ function AttendanceCommandCenterInner({
               <ShieldCheck size={14} className="text-[#008C83]" aria-hidden="true" />
               <span>
                 {loc.locationName ?? today?.work_location_name ?? "No office matched"}
-                {loc.distanceMeters != null ? ` (${loc.distanceMeters}m)` : ""}
+                {loc.distanceMeters != null ? ` (${loc.distanceMeters.toLocaleString()}m)` : ""}
                 {loc.accuracyMeters != null ? ` · ±${loc.accuracyMeters}m` : ""}
               </span>
             </span>
             <span>
-              Last verified:{" "}
+              Last GPS observation:{" "}
               <strong className="text-foreground">
                 {loc.lastVerifiedAtMs
                   ? formatClockTime(new Date(loc.lastVerifiedAtMs).toISOString())
                   : formatClockTime(today?.last_verified_at)}
               </strong>
             </span>
+            <span>
+              Last server sync:{" "}
+              <strong className="text-foreground">
+                {loc.lastServerSyncAtMs
+                  ? formatClockTime(new Date(loc.lastServerSyncAtMs).toISOString())
+                  : formatClockTime(today?.last_heartbeat_at)}
+              </strong>
+            </span>
+            {loc.nextHeartbeatAtMs && isCheckedIn && (
+              <span>
+                Next heartbeat:{" "}
+                <strong className="text-foreground">
+                  {formatClockTime(new Date(loc.nextHeartbeatAtMs).toISOString())}
+                </strong>
+              </span>
+            )}
           </div>
 
           {queue.length > 0 && (
