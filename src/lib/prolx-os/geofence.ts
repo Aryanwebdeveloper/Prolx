@@ -132,6 +132,10 @@ export type GeofenceMachineContext = {
   firstReliableOutsideAtMs: number | null;
   lastLocationId: string | null;
   lastLocationName: string | null;
+  nearestOfficeId: string | null;
+  nearestOfficeName: string | null;
+  lastConfirmedLocation: string | null;
+  confidence: "high" | "medium" | "uncertain" | "unavailable";
   lastDistanceMeters: number | null;
   lastAccuracyMeters: number | null;
 };
@@ -165,6 +169,10 @@ export function createInitialGeofenceContext(
     firstReliableOutsideAtMs: null,
     lastLocationId: null,
     lastLocationName: null,
+    nearestOfficeId: null,
+    nearestOfficeName: null,
+    lastConfirmedLocation: null,
+    confidence: "unavailable",
     lastDistanceMeters: null,
     lastAccuracyMeters: null,
   };
@@ -210,7 +218,9 @@ export function stepGeofenceMachine(
         lastAccuracyMeters: evaluation.accuracyMeters,
         lastDistanceMeters: evaluation.distanceMeters,
         lastLocationId: evaluation.location?.id ?? ctx.lastLocationId,
-        lastLocationName: evaluation.location?.name ?? "Approved Remote",
+        lastLocationName: "Work From Home",
+        lastConfirmedLocation: "Work From Home",
+        confidence: "high",
       },
       action: { type: "none" },
     };
@@ -226,19 +236,34 @@ export function stepGeofenceMachine(
         lastAccuracyMeters: evaluation.accuracyMeters,
         lastDistanceMeters: evaluation.distanceMeters,
         lastLocationId: evaluation.location?.id ?? ctx.lastLocationId,
-        lastLocationName: evaluation.location?.name ?? "Official Outdoor Duty",
+        lastLocationName: "Official Field Work",
+        lastConfirmedLocation: "Official Field Work",
+        confidence: "high",
       },
       action: { type: "none" },
     };
   }
 
+  const isStrongInside = evaluation.classification === "strong_inside";
+  const isStrongOutside = evaluation.classification === "strong_outside";
   const base: GeofenceMachineContext = {
     ...ctx,
     lastFreshObservationAtMs: nowMs,
     lastDistanceMeters: evaluation.distanceMeters,
     lastAccuracyMeters: evaluation.accuracyMeters,
-    lastLocationId: evaluation.location?.id ?? ctx.lastLocationId,
-    lastLocationName: evaluation.location?.name ?? ctx.lastLocationName,
+    nearestOfficeId: evaluation.location?.id ?? ctx.nearestOfficeId,
+    nearestOfficeName: evaluation.location?.name ?? ctx.nearestOfficeName,
+    lastLocationId: isStrongInside ? (evaluation.location?.id ?? null) : null,
+    lastLocationName: isStrongInside ? (evaluation.location?.name ?? null) : null,
+    lastConfirmedLocation: isStrongInside
+      ? (evaluation.location?.name ?? ctx.lastConfirmedLocation)
+      : ctx.lastConfirmedLocation,
+    confidence:
+      isStrongInside || isStrongOutside
+        ? "high"
+        : evaluation.classification === "no_locations"
+          ? "unavailable"
+          : "uncertain",
   };
 
   if (evaluation.classification === "distant_outside_low_accuracy") {
@@ -280,8 +305,8 @@ export function stepGeofenceMachine(
     return {
       next: {
         ...base,
-        confirmedState: "Inside Office",
-        candidateState: "Inside Office",
+        confirmedState: "Location Unverified",
+        candidateState: "Location Unverified",
       },
       action: { type: "none" },
     };
@@ -448,4 +473,41 @@ export function stepGeofenceMachine(
     action: { type: "none" },
   };
 }
+
+/**
+ * Canonical location display label shared across Staff, HR, CEO, Management,
+ * Department Head, detail drawers, event logs, and CSV exports.
+ */
+export function formatLocationDisplay(params: {
+  locationState?: string | null;
+  verifiedLocationName?: string | null;
+  workMode?: string | null;
+}): string {
+  const mode = (params.workMode || "office").toLowerCase();
+  const state = params.locationState || "";
+  const verifiedName = params.verifiedLocationName?.trim() || "";
+
+  if (mode === "wfh" || state === "Approved Remote Work") return "Work From Home";
+  if (mode === "field" || state === "Approved Outdoor Duty") return "Official Field Work";
+  if (state === "Inside Office" && verifiedName) return verifiedName;
+  if (state === "Outside Office") return "Outside Office";
+  if (
+    state === "Outside Office — Verification Pending" ||
+    state === "Outside Office — Unverified" ||
+    state === "distant_outside_low_accuracy"
+  ) {
+    return "Outside Office — Unverified";
+  }
+  if (
+    state === "Permission Required" ||
+    state === "GPS Unavailable" ||
+    state === "Location Unavailable"
+  ) {
+    return "Location Unavailable";
+  }
+  if (state === "strong_inside" && verifiedName) return verifiedName;
+  if (state === "strong_outside") return "Outside Office";
+  return "Location Unverified";
+}
+
 

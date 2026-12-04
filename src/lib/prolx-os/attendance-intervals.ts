@@ -98,7 +98,7 @@ export function calculateWorkingHours(params: {
 
   const officeSpans = mergeSpans(
     params.intervals
-      .filter((i) => i.interval_category === "office_presence")
+      .filter((i) => i.interval_category === "office_presence" && i.verification_state === "verified")
       .map((i) => toSpan(i.started_at, i.ended_at))
       .filter((x): x is Span => x !== null)
   );
@@ -110,7 +110,11 @@ export function calculateWorkingHours(params: {
   );
   const unverifiedSpans = mergeSpans(
     params.intervals
-      .filter((i) => i.interval_category === "unverified")
+      .filter(
+        (i) =>
+          i.interval_category === "unverified" ||
+          (i.interval_category === "office_presence" && i.verification_state !== "verified")
+      )
       .map((i) => toSpan(i.started_at, i.ended_at))
       .filter((x): x is Span => x !== null)
   );

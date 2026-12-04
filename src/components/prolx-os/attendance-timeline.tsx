@@ -17,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/prolx-os/ui-primitives";
+import { formatLocationDisplay } from "@/lib/prolx-os/geofence";
 import type { WorkspaceGrant } from "@/lib/prolx-os/workspaces";
 
 type TimelineInterval = {
@@ -27,6 +28,7 @@ type TimelineInterval = {
   duration_seconds: number | null;
   verification_state: string;
   work_location_name: string | null;
+  nearest_office_name?: string | null;
   source: string;
   evidence_confidence: string;
   correction_status?: string;
@@ -40,6 +42,7 @@ type TimelineEvent = {
   effective_at: string;
   confirmed_at: string | null;
   work_location_name: string | null;
+  nearest_office_name?: string | null;
   source: string;
   location_state: string | null;
   evidence_confidence: string | null;
@@ -235,7 +238,11 @@ export function AttendanceTimeline({
                         {fmtPkt(inv.started_at)} → {inv.ended_at ? fmtPkt(inv.ended_at) : "Ongoing"}
                       </p>
                       <p className="mt-0.5 text-[11px] text-muted-foreground">
-                        {inv.work_location_name ? `${inv.work_location_name} · ` : ""}
+                        {inv.work_location_name
+                          ? `${inv.work_location_name} · `
+                          : inv.nearest_office_name
+                            ? `Nearest: ${inv.nearest_office_name} · `
+                            : ""}
                         Source: {inv.source.replaceAll("_", " ")} · Confidence: {inv.evidence_confidence}
                       </p>
                     </div>
@@ -264,8 +271,11 @@ export function AttendanceTimeline({
                       <div className="flex items-center gap-2">
                         <Icon size={14} className={meta.tone} aria-hidden="true" />
                         <span className="font-medium text-foreground">{meta.label}</span>
-                        {ev.work_location_name && (
-                          <span className="text-muted-foreground">· {ev.work_location_name}</span>
+                        <span className="text-muted-foreground">
+                          · {formatLocationDisplay({ locationState: ev.location_state, verifiedLocationName: ev.work_location_name })}
+                        </span>
+                        {!ev.work_location_name && ev.nearest_office_name && (
+                          <span className="text-muted-foreground">(nearest: {ev.nearest_office_name})</span>
                         )}
                         <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">
                           {ev.source.replaceAll("_", " ")}

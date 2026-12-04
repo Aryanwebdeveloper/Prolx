@@ -54,6 +54,9 @@ export type AttendanceLocationSnapshot = {
   confirmedState: LocationVerificationState;
   candidateState: LocationVerificationState;
   locationName: string | null;
+  nearestOfficeName: string | null;
+  lastConfirmedLocation: string | null;
+  confidence: "high" | "medium" | "uncertain" | "unavailable";
   distanceMeters: number | null;
   accuracyMeters: number | null;
   lastVerifiedAtMs: number | null;
@@ -643,6 +646,9 @@ export function AttendanceLocationProvider({
     confirmedState: machine.confirmedState,
     candidateState: machine.candidateState,
     locationName: machine.lastLocationName,
+    nearestOfficeName: machine.nearestOfficeName,
+    lastConfirmedLocation: machine.lastConfirmedLocation,
+    confidence: machine.confidence,
     distanceMeters: machine.lastDistanceMeters,
     accuracyMeters: machine.lastAccuracyMeters,
     lastVerifiedAtMs: machine.lastFreshObservationAtMs,

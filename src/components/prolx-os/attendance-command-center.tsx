@@ -36,6 +36,7 @@ import {
   type OfflineAttendanceEvent,
 } from "@/lib/prolx-os/offline-attendance";
 import { calculateWorkingHours } from "@/lib/prolx-os/attendance-intervals";
+import { formatLocationDisplay } from "@/lib/prolx-os/geofence";
 import type {
   AttendanceIntervalRecord,
   AttendancePolicy30,
@@ -55,6 +56,10 @@ export type TodayAttendanceState = {
   location_state?: string | null;
   work_mode?: string | null;
   work_location_name?: string | null;
+  assigned_office_name?: string | null;
+  nearest_office_name?: string | null;
+  last_confirmed_location?: string | null;
+  location_confidence?: string | null;
   last_verified_at?: string | null;
   last_heartbeat_at?: string | null;
   last_distance_m?: number | null;
@@ -68,6 +73,9 @@ export type TodayAttendanceState = {
   break_minutes?: number;
   unverified_minutes?: number;
   approved_external_minutes?: number;
+  span_minutes?: number;
+  active_session_minutes?: number;
+  inactive_gap_minutes?: number;
   scheduled_minutes?: number;
   potential_overtime_minutes?: number;
   approved_overtime_minutes?: number;
@@ -729,9 +737,21 @@ function AttendanceCommandCenterInner({
             <span className="inline-flex items-center gap-1.5">
               <ShieldCheck size={14} className="text-[#008C83]" aria-hidden="true" />
               <span>
-                {loc.locationName ?? today?.work_location_name ?? "No office matched"}
+                {isCheckedOut ? "Last observed: " : ""}
+                {formatLocationDisplay({
+                  locationState: loc.confirmedState !== "Waiting for Location" ? loc.confirmedState : today?.location_state,
+                  verifiedLocationName: loc.locationName ?? today?.work_location_name,
+                  workMode: today?.work_mode,
+                })}
                 {loc.distanceMeters != null ? ` (${loc.distanceMeters.toLocaleString()}m)` : ""}
                 {loc.accuracyMeters != null ? ` · ±${loc.accuracyMeters}m` : ""}
+                {!loc.locationName && (today?.assigned_office_name || loc.nearestOfficeName || today?.nearest_office_name)
+                  ? ` · Assigned: ${today?.assigned_office_name ?? loc.nearestOfficeName ?? today?.nearest_office_name}`
+                  : ""}
+                {(loc.lastConfirmedLocation ?? today?.last_confirmed_location) &&
+                  !(loc.locationName ?? today?.work_location_name)
+                  ? ` · Last verified: ${loc.lastConfirmedLocation ?? today?.last_confirmed_location}`
+                  : ""}
               </span>
             </span>
             <span>

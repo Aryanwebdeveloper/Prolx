@@ -13,7 +13,9 @@ import {
 } from "lucide-react";
 import { createClient } from "../../../supabase/client";
 import { mutateWorkspace, type MutationState } from "@/app/dashboard/workspaces/actions";
+import { ExportCsvButton } from "@/components/prolx-os/export-csv-button";
 import { StatusBadge } from "@/components/prolx-os/ui-primitives";
+import { formatLocationDisplay } from "@/lib/prolx-os/geofence";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -40,6 +42,13 @@ export type LiveEmployeeRow = {
   avatar_url: string | null;
   department_id: string | null;
   department_name: string;
+  assigned_office?: string | null;
+  verified_work_location?: string | null;
+  nearest_office_name?: string | null;
+  last_confirmed_location?: string | null;
+  location_confidence?: string | null;
+  last_distance_m?: number | null;
+  last_accuracy_m?: number | null;
   attendance_id: string | null;
   presence_bucket: string;
   on_break: boolean;
@@ -60,6 +69,9 @@ export type LiveEmployeeRow = {
   break_minutes: number;
   unverified_minutes: number;
   approved_external_minutes: number;
+  span_minutes?: number;
+  active_session_minutes?: number;
+  inactive_gap_minutes?: number;
   total_elapsed_minutes?: number;
   potential_overtime_minutes: number;
   approved_overtime_minutes: number;
@@ -99,6 +111,8 @@ type DrawerTimeline = {
     event_type: string;
     effective_at: string;
     work_location_name: string | null;
+    nearest_office_name?: string | null;
+    location_state?: string | null;
     source: string;
     distance_m: number | null;
     accuracy_m: number | null;
@@ -287,6 +301,47 @@ export function HrLiveAttendanceBoard({
               <RefreshCw size={12} className={`mr-1 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
               Refresh
             </Button>
+            {data.employees.length > 0 && (
+              <ExportCsvButton
+                filename={`prolx-attendance-${date}.csv`}
+                headers={[
+                  "Employee",
+                  "Department",
+                  "Status",
+                  "Location",
+                  "Assigned Office",
+                  "Verified Location",
+                  "Nearest Office",
+                  "First Check-in",
+                  "Final Checkout",
+                  "Active Session (m)",
+                  "Daily Span (m)",
+                  "Inactive Gap (m)",
+                  "Verified Work (m)",
+                  "Outside Office (m)",
+                  "Breaks (m)",
+                  "Unverified (m)",
+                ]}
+                rows={data.employees.map((e) => [
+                  e.full_name,
+                  e.department_name,
+                  BUCKET_BADGE[e.presence_bucket]?.label ?? e.presence_bucket,
+                  e.work_location_name ?? "",
+                  e.assigned_office ?? "",
+                  e.verified_work_location ?? "",
+                  e.nearest_office_name ?? "",
+                  e.check_in ?? "",
+                  e.check_out ?? "",
+                  e.active_session_minutes ?? 0,
+                  e.span_minutes ?? 0,
+                  e.inactive_gap_minutes ?? 0,
+                  e.verified_work_minutes,
+                  e.outside_office_minutes,
+                  e.break_minutes,
+                  e.unverified_minutes,
+                ])}
+              />
+            )}
           </div>
         </div>
 
@@ -370,7 +425,19 @@ export function HrLiveAttendanceBoard({
                           )}
                         </div>
                       </td>
-                      <td className="px-3 py-2.5 text-muted-foreground">{emp.work_location_name ?? "—"}</td>
+                      <td className="px-3 py-2.5 text-muted-foreground">
+                        <div>
+                          {emp.presence_bucket === "checked_out" && emp.work_location_name
+                            ? `Last: ${emp.last_confirmed_location ?? emp.work_location_name}`
+                            : (emp.work_location_name ?? "—")}
+                        </div>
+                        {emp.assigned_office && emp.verified_work_location !== emp.assigned_office && (
+                          <div className="text-[10px] text-muted-foreground/80">
+                            Assigned: {emp.assigned_office}
+                            {emp.last_distance_m != null ? ` (${emp.last_distance_m.toLocaleString()}m)` : ""}
+                          </div>
+                        )}
+                      </td>
                       <td className="px-3 py-2.5 font-mono">{fmtPkt(emp.check_in)}</td>
                       <td className="px-3 py-2.5 font-mono text-muted-foreground">
                         {fmtPkt(emp.latest_exit_at)} / {fmtPkt(emp.latest_reentry_at)}
@@ -434,12 +501,29 @@ export function HrLiveAttendanceBoard({
                       <p className="font-semibold text-amber-700 dark:text-amber-400">{fmtMins(selectedEmp.unverified_minutes)}</p>
                     </div>
                   </div>
-                  {(selectedEmp.checkout_reason || selectedEmp.total_elapsed_minutes != null) && (
-                    <p className="text-muted-foreground">
-                      Elapsed: <strong>{fmtMins(selectedEmp.total_elapsed_minutes ?? 0)}</strong>
-                      {selectedEmp.checkout_reason ? ` · Checkout reason: ${selectedEmp.checkout_reason}` : ""}
-                      {selectedEmp.partial_day_leave ? ` · Partial-day leave: ${selectedEmp.approved_leave_hours}h` : ""}
-                    </p>
+                  {(selectedEmp.checkout_reason || selectedEmp.active_session_minutes != null || selectedEmp.total_elapsed_minutes != null) && (
+                    <div className="space-y-1 text-muted-foreground">
+                      <p>
+                        Active Sessions: <strong>{fmtMins(selectedEmp.active_session_minutes ?? selectedEmp.total_elapsed_minutes ?? 0)}</strong>
+                        {selectedEmp.span_minutes != null ? ` · Daily Span (first-in to last-out): ${fmtMins(selectedEmp.span_minutes)}` : ""}
+                        {(selectedEmp.inactive_gap_minutes ?? 0) > 0 ? ` · Inactive Gaps: ${fmtMins(selectedEmp.inactive_gap_minutes ?? 0)}` : ""}
+                      </p>
+                      <p>
+                        Assigned Office: <strong>{selectedEmp.assigned_office ?? "—"}</strong>
+                        {" · "}
+                        {selectedEmp.presence_bucket === "checked_out" ? "Last Verified: " : "Verified Location: "}
+                        <strong>{selectedEmp.last_confirmed_location ?? selectedEmp.verified_work_location ?? "None"}</strong>
+                        {selectedEmp.nearest_office_name ? ` · Nearest: ${selectedEmp.nearest_office_name}` : ""}
+                        {selectedEmp.last_distance_m != null ? ` (${selectedEmp.last_distance_m.toLocaleString()}m ±${selectedEmp.last_accuracy_m ?? "?"}m)` : ""}
+                      </p>
+                      {(selectedEmp.checkout_reason || selectedEmp.partial_day_leave) && (
+                        <p>
+                          {selectedEmp.checkout_reason ? `Checkout reason: ${selectedEmp.checkout_reason}` : ""}
+                          {selectedEmp.checkout_reason && selectedEmp.partial_day_leave ? " · " : ""}
+                          {selectedEmp.partial_day_leave ? `Partial-day leave: ${selectedEmp.approved_leave_hours}h` : ""}
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
@@ -525,15 +609,27 @@ export function HrLiveAttendanceBoard({
               {/* Chronological Events */}
               <div className="space-y-2">
                 <h3 className="font-semibold uppercase tracking-wider text-muted-foreground">Event Log</h3>
-                {drawerData.events.map((ev) => (
-                  <div key={ev.id} className="flex items-center justify-between rounded-lg border px-3 py-2">
-                    <div>
-                      <span className="font-medium">{ev.event_type.replaceAll("_", " ")}</span>
-                      {ev.work_location_name && <span className="text-muted-foreground"> · {ev.work_location_name}</span>}
+                {drawerData.events.map((ev) => {
+                  const evLoc = formatLocationDisplay({
+                    locationState: ev.location_state,
+                    verifiedLocationName: ev.work_location_name,
+                  });
+                  return (
+                    <div key={ev.id} className="flex items-center justify-between rounded-lg border px-3 py-2">
+                      <div>
+                        <span className="font-medium">{ev.event_type.replaceAll("_", " ")}</span>
+                        <span className="text-muted-foreground"> · {evLoc}</span>
+                        {!ev.work_location_name && ev.nearest_office_name && (
+                          <span className="text-muted-foreground"> (nearest: {ev.nearest_office_name})</span>
+                        )}
+                        {ev.distance_m != null && (
+                          <span className="text-muted-foreground"> · {ev.distance_m.toLocaleString()}m (±{ev.accuracy_m ?? "?"}m)</span>
+                        )}
+                      </div>
+                      <span className="font-mono text-muted-foreground">{fmtPkt(ev.effective_at)}</span>
                     </div>
-                    <span className="font-mono text-muted-foreground">{fmtPkt(ev.effective_at)}</span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

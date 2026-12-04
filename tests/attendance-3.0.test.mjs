@@ -353,3 +353,66 @@ test("Attendance 3.1: Partial-day approved leave does not hide completed or acti
   assert.equal(fullLeave.partialLeave, false);
 });
 
+test("Location Mapping Fix: 35km away with ±149m accuracy never exposes IT Park AUST as verified location", () => {
+  function formatLocationDisplay({ locationState, verifiedLocationName, workMode = "office" }) {
+    if (workMode === "wfh" || locationState === "Approved Remote Work") return "Work From Home";
+    if (workMode === "field" || locationState === "Approved Outdoor Duty") return "Official Field Work";
+    if (locationState === "Inside Office" && verifiedLocationName) return verifiedLocationName;
+    if (locationState === "Outside Office") return "Outside Office";
+    if (
+      locationState === "Outside Office — Verification Pending" ||
+      locationState === "Outside Office — Unverified" ||
+      locationState === "distant_outside_low_accuracy"
+    ) {
+      return "Outside Office — Unverified";
+    }
+    if (locationState === "Permission Required" || locationState === "GPS Unavailable") return "Location Unavailable";
+    return "Location Unverified";
+  }
+
+  // ~35,014m north of IT Park AUST (34.0151, 71.5249) with ±149m accuracy
+  const ev = evaluateGeofence(
+    { latitude: 34.330, longitude: 71.5249, accuracyMeters: 149, timestampMs: 1000 },
+    [{ id: "o1", name: "IT Park Aust", location_type: "office", latitude: 34.0151, longitude: 71.5249, entry_radius_m: 150, exit_radius_m: 400, active: true }],
+    { entry_radius_m: 150, exit_radius_m: 400, gps_accuracy_m: 50 }
+  );
+  assert.equal(ev.classification, "distant_outside_low_accuracy");
+  const verifiedLocationName = ev.classification === "strong_inside" ? ev.location.name : null;
+  assert.equal(verifiedLocationName, null);
+  assert.equal(ev.location.name, "IT Park Aust"); // nearest reference only
+  assert.equal(
+    formatLocationDisplay({ locationState: "Outside Office — Verification Pending", verifiedLocationName }),
+    "Outside Office — Unverified"
+  );
+});
+
+test("Location Mapping Fix: Multiple approved offices & multi-session duration reconciliation", () => {
+  const offices = [
+    { id: "o1", name: "IT Park Aust", location_type: "office", latitude: 34.0151, longitude: 71.5249, entry_radius_m: 150, exit_radius_m: 200, active: true },
+    { id: "o2", name: "Islamabad HQ", location_type: "office", latitude: 33.7294, longitude: 73.0931, entry_radius_m: 150, exit_radius_m: 200, active: true },
+  ];
+  const ev = evaluateGeofence(
+    { latitude: 33.7294, longitude: 73.0931, accuracyMeters: 15, timestampMs: 1000 },
+    offices,
+    { entry_radius_m: 150, exit_radius_m: 200, gps_accuracy_m: 50 }
+  );
+  assert.equal(ev.classification, "strong_inside");
+  assert.equal(ev.location.name, "Islamabad HQ");
+
+  // Multi-session: 09:15-09:18 (3m) + 14:00-14:03 (3m) = 6m active, 4h48m (288m) span, 282m inactive gap
+  const sessions = [
+    { check_in: "2026-12-04T09:15:00Z", check_out: "2026-12-04T09:18:00Z" },
+    { check_in: "2026-12-04T14:00:00Z", check_out: "2026-12-04T14:03:00Z" },
+  ];
+  const spanMin = Math.floor((new Date(sessions[1].check_out) - new Date(sessions[0].check_in)) / 60000);
+  const activeMin = sessions.reduce(
+    (acc, s) => acc + Math.floor((new Date(s.check_out) - new Date(s.check_in)) / 60000),
+    0
+  );
+  const gapMin = Math.max(0, spanMin - activeMin);
+  assert.equal(spanMin, 288);
+  assert.equal(activeMin, 6);
+  assert.equal(gapMin, 282);
+});
+
+

@@ -848,7 +848,7 @@ export default async function WorkspacePage({
                   row.employee,
                   formatTime(row.check_in),
                   formatTime(row.check_out),
-                  <StatusBadge key={row.id} status={statusKey} label={row.on_break ? "On Break" : row.check_in && !row.check_out ? (row.engine_version === 1 ? "Needs Review" : "Active") : row.check_out ? "Completed" : "No Check-in"} />,
+                  <StatusBadge key={row.id} status={statusKey} label={row.on_break ? "On Break" : row.check_in && !row.check_out ? (row.engine_version === 1 ? "Needs Review" : "Active") : row.check_out ? "Shift Completed" : "No Check-in"} />,
                   hrs,
                 ],
               };
