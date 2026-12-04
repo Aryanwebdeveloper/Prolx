@@ -243,7 +243,7 @@ export function AttendanceLocationProvider({
           deviceSessionId,
           resetGeneration: effectivePolicy.reset_generation,
           metadata,
-        }).catch(() => {});
+        }).catch(() => { });
       } finally {
         inFlightTransitionRef.current = false;
         setSyncPending(false);

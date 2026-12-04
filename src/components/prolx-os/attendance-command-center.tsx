@@ -239,10 +239,10 @@ function AttendanceCommandCenterInner({
   const hasPartialLeave = todayApprovedLeaveHours > 0 && todayApprovedLeaveHours < ((today?.scheduled_minutes ?? 480) / 60);
   const hasVerifiedWorkingInterval = Boolean(
     isCheckedIn &&
-      !isOnBreak &&
-      (loc.confirmedState === "Inside Office" ||
-        loc.confirmedState === "Approved Remote Work" ||
-        loc.confirmedState === "Approved Outdoor Duty")
+    !isOnBreak &&
+    (loc.confirmedState === "Inside Office" ||
+      loc.confirmedState === "Approved Remote Work" ||
+      loc.confirmedState === "Approved Outdoor Duty")
   );
 
   // Live 1-second local UI timer (zero network requests!)
@@ -636,11 +636,11 @@ function AttendanceCommandCenterInner({
                 loc.confirmedState === "Location Unverified" ||
                 loc.confirmedState === "Outside Office — Verification Pending" ||
                 loc.isStale) && (
-                <Button type="button" variant="ghost" size="sm" onClick={loc.requestLocationNow} className="h-8 text-xs">
-                  <RefreshCw size={13} className="mr-1.5 text-[#008C83]" aria-hidden="true" />
-                  Retry Location
-                </Button>
-              )}
+                  <Button type="button" variant="ghost" size="sm" onClick={loc.requestLocationNow} className="h-8 text-xs">
+                    <RefreshCw size={13} className="mr-1.5 text-[#008C83]" aria-hidden="true" />
+                    Retry Location
+                  </Button>
+                )}
               <Button
                 type="button"
                 variant="ghost"
