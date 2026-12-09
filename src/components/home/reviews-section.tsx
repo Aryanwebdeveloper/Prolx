@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { getTestimonials } from "@/app/testimonials-actions";
+import { getCachedPublicTestimonials } from "@/lib/public-data-cache";
 import TestimonialsCarousel, { type Review } from "./testimonials-carousel";
 
 const PROJECT_HIGHLIGHTS: Review[] = [
@@ -67,7 +67,7 @@ const PROJECT_HIGHLIGHTS: Review[] = [
 ];
 
 export default async function ReviewsSection() {
-  const { data } = await getTestimonials(true);
+  const data = await getCachedPublicTestimonials();
   const cmsReviews: Review[] = (data || [])
     .filter(
       (r) =>

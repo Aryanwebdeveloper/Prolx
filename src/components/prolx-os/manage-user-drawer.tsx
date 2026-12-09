@@ -30,6 +30,7 @@ import {
   type PeopleDirectoryRow,
 } from "@/app/dashboard/workspaces/people-actions";
 import { ProfilePhotoUploader } from "@/components/prolx-os/profile-photo-cropper";
+import { WORKSPACE_GRANTS_BROADCAST_CHANNEL } from "@/components/prolx-os/workspace-controls";
 import { EmployeeAvatar, StatusBadge } from "@/components/prolx-os/ui-primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,6 +75,7 @@ export function ManageUserDrawer({
   person,
   grant,
   currentUserId,
+  canGrantWorkspaces,
   departments,
   teams,
   managers,
@@ -86,6 +88,7 @@ export function ManageUserDrawer({
   person: PeopleDirectoryRow | null;
   grant: WorkspaceGrant;
   currentUserId: string;
+  canGrantWorkspaces?: boolean;
   departments: { id: string; name: string }[];
   teams: { id: string; name: string; department_id: string }[];
   managers: { id: string; full_name: string }[];
@@ -205,17 +208,32 @@ export function ManageUserDrawer({
 
   if (!person) return null;
 
-  const isExecutive = grant.workspace === "executive";
+  const isExecutive = canGrantWorkspaces ?? grant.workspace === "executive";
   const isSelf = person.id === currentUserId;
   const activeGrants = (detail?.workspaceRoles ?? []).filter(
     (r: any) => !r.revoked_at && (!r.expires_at || Date.parse(r.expires_at) > Date.now())
   );
+
+  function broadcastGrantsSync() {
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        const ch = new BroadcastChannel(WORKSPACE_GRANTS_BROADCAST_CHANNEL);
+        ch.postMessage({ type: "grants_updated", ts: Date.now() });
+        ch.close();
+      } catch {
+        // ignore
+      }
+    }
+  }
 
   // Deduplicate effective workspaces (normalize base role + workspace_roles)
   const effectiveWorkspaces = Array.from(
     new Set([
       ...(person.status === "active" && person.role !== "client" ? ["staff"] : []),
       ...(person.status === "active" && person.role === "admin" ? ["executive", "hr", "management", "sales", "finance"] : []),
+      ...(person.status === "active" && person.role === "hr_manager" ? ["hr"] : []),
+      ...(person.status === "active" && person.role === "project_manager" ? ["management"] : []),
+      ...(person.status === "active" && person.role === "team_lead" ? ["team"] : []),
       ...(person.status === "active" && person.role === "client" ? ["client"] : []),
       ...activeGrants.map((g: any) => g.workspace),
     ])
@@ -314,6 +332,7 @@ export function ManageUserDrawer({
     if (res.error) toast.error(res.error);
     else {
       toast.success(res.success ?? "Granted.");
+      broadcastGrantsSync();
       onMutated();
       void loadDetail(person.id);
     }
@@ -333,6 +352,7 @@ export function ManageUserDrawer({
     if (res.error) toast.error(res.error);
     else {
       toast.success(res.success ?? "Revoked.");
+      broadcastGrantsSync();
       onMutated();
       void loadDetail(person.id);
     }

@@ -10,6 +10,7 @@ interface BlogPostRow {
   category?: string | null;
   excerpt?: string | null;
   content?: string | null;
+  read_minutes?: number | null;
   author_name?: string | null;
   featured_image_url?: string | null;
   published_at?: string | null;
@@ -125,7 +126,7 @@ export default function InsightsSection({ posts }: { posts: BlogPostRow[] }) {
                   </span>
                   <span className="inline-flex items-center gap-1 text-xs text-[#52696B]">
                     <Clock size={12} />
-                    {wordsToMinutes(lead.content || "")} min read
+                    {lead.read_minutes ?? wordsToMinutes(lead.content || "")} min read
                   </span>
                 </div>
 
@@ -200,7 +201,7 @@ export default function InsightsSection({ posts }: { posts: BlogPostRow[] }) {
                     {[
                       post.author_name,
                       (post.published_at || post.created_at)?.slice(0, 10),
-                      `${wordsToMinutes(post.content || "")} min`,
+                      `${post.read_minutes ?? wordsToMinutes(post.content || "")} min`,
                     ]
                       .filter(Boolean)
                       .join(" · ")}

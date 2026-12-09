@@ -15,9 +15,12 @@ import {
 export type OfficeGeofence = {
   id: string;
   name: string;
+  address?: string | null;
   latitude: number | null;
   longitude: number | null;
   entry_radius_m: number;
+  exit_radius_m?: number;
+  gps_accuracy_m?: number;
   active: boolean;
 };
 

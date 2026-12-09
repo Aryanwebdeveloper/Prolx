@@ -24,6 +24,7 @@ import {
   AttendanceLocationProvider,
   useAttendanceLocation,
 } from "@/components/prolx-os/attendance-location-provider";
+import { EmployeeLocationDiagnostic } from "@/components/prolx-os/employee-location-diagnostic";
 import { StatusBadge } from "@/components/prolx-os/ui-primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -151,6 +152,7 @@ export function AttendanceCommandCenter(props: {
   today: TodayAttendanceState;
   openBreak: OpenBreakState;
   offices: OfficeGeofence[];
+  assignedOfficeId?: string | null;
   approvedWorkLocations?: AuthorizedWorkLocation[];
   policy?: Partial<AttendancePolicy30> | null;
   schedule?: { name: string; start_time: string; end_time: string; schedule_type: string } | null;
@@ -163,16 +165,18 @@ export function AttendanceCommandCenter(props: {
     const officeLocs: AuthorizedWorkLocation[] = props.offices.map((o) => ({
       id: o.id,
       name: o.name,
+      address: o.address ?? null,
       location_type: "office",
       latitude: o.latitude,
       longitude: o.longitude,
       entry_radius_m: o.entry_radius_m,
-      exit_radius_m: props.policy?.exit_radius_m ?? Math.max(200, o.entry_radius_m),
-      gps_accuracy_m: props.policy?.gps_accuracy_m ?? 50,
+      exit_radius_m: o.exit_radius_m ?? props.policy?.exit_radius_m ?? Math.max(200, o.entry_radius_m),
+      gps_accuracy_m: o.gps_accuracy_m ?? props.policy?.gps_accuracy_m ?? 50,
+      is_assigned: props.assignedOfficeId ? o.id === props.assignedOfficeId : false,
       active: o.active,
     }));
     return [...(props.approvedWorkLocations ?? []), ...officeLocs];
-  }, [props.offices, props.approvedWorkLocations, props.policy]);
+  }, [props.offices, props.assignedOfficeId, props.approvedWorkLocations, props.policy]);
 
   const isCheckedIn = Boolean(props.today?.check_in && !props.today?.check_out);
   const isCheckedOut = Boolean(props.today?.check_in && props.today?.check_out);
@@ -193,6 +197,8 @@ export function AttendanceCommandCenter(props: {
     <AttendanceLocationProvider
       orgId={props.grant.organization_id}
       locations={mergedLocations}
+      assignedOfficeId={props.assignedOfficeId ?? null}
+      assignedOfficeName={props.today?.assigned_office_name ?? null}
       policy={props.policy}
       hasActiveSession={isCheckedIn}
       isCheckedOut={isCheckedOut}
@@ -380,7 +386,7 @@ function AttendanceCommandCenterInner({
           loc.confirmedState === "Approved Remote Work" ||
           loc.confirmedState === "Approved Outdoor Duty"
           ? `Checked In — ${loc.confirmedState}`
-          : loc.confirmedState === "Outside Office" || loc.confirmedState === "Outside Office — Verification Pending"
+          : loc.confirmedState === "Outside Office"
             ? "Checked In — Outside Office"
             : "Checked In — Location Unverified"
         : "Not Checked In";
@@ -395,12 +401,12 @@ function AttendanceCommandCenterInner({
           ? "pending"
           : "idle";
 
-  const isPausedOutside =
-    isCheckedIn &&
-    (loc.confirmedState === "Outside Office" || loc.confirmedState === "Outside Office — Verification Pending");
+  const isPausedOutside = isCheckedIn && loc.confirmedState === "Outside Office";
   const isUnverified =
     isCheckedIn &&
-    (loc.confirmedState === "Location Unverified" || loc.confirmedState === "GPS Unavailable");
+    (loc.confirmedState === "Location Unverified" ||
+      loc.confirmedState === "Outside Office — Verification Pending" ||
+      loc.confirmedState === "GPS Unavailable");
 
   return (
     <div className="space-y-4">
@@ -551,6 +557,9 @@ function AttendanceCommandCenterInner({
                       <input type="hidden" name="intent" value="attendance" />
                       <input type="hidden" name="id" value={crypto.randomUUID()} />
                       <input type="hidden" name="status" value="start_break" />
+                      <input type="hidden" name="lat" value={loc.latestCoords?.lat ?? ""} />
+                      <input type="hidden" name="lng" value={loc.latestCoords?.lng ?? ""} />
+                      <input type="hidden" name="accuracy" value={loc.latestCoords?.accuracy ?? ""} />
                       <input type="hidden" name="deviceSession" value={loc.deviceSessionId} />
                       <select
                         name="breakType"
@@ -595,6 +604,9 @@ function AttendanceCommandCenterInner({
                       <input type="hidden" name="intent" value="attendance" />
                       <input type="hidden" name="id" value={crypto.randomUUID()} />
                       <input type="hidden" name="status" value="end_break" />
+                      <input type="hidden" name="lat" value={loc.latestCoords?.lat ?? ""} />
+                      <input type="hidden" name="lng" value={loc.latestCoords?.lng ?? ""} />
+                      <input type="hidden" name="accuracy" value={loc.latestCoords?.accuracy ?? ""} />
                       <input type="hidden" name="deviceSession" value={loc.deviceSessionId} />
                       <Button type="submit" disabled={pending} size="lg" className="h-11 bg-[#008C83] px-5 text-white hover:bg-[#00756E]">
                         <Play size={17} className="mr-2" aria-hidden="true" />
@@ -804,6 +816,15 @@ function AttendanceCommandCenterInner({
         {syncMessage && <p className="mt-2 text-xs text-muted-foreground">{syncMessage}</p>}
         {loc.errorMessage && <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">{loc.errorMessage}</p>}
       </section>
+
+      {/* Employee Location Verification Diagnostic & Office Review Request */}
+      <EmployeeLocationDiagnostic
+        orgId={grant.organization_id}
+        fallbackAssignedOfficeName={today?.assigned_office_name ?? today?.nearest_office_name ?? null}
+        fallbackLastVerifiedIso={today?.last_verified_at ?? null}
+        fallbackDistanceMeters={today?.last_distance_m ?? null}
+        fallbackAccuracyMeters={today?.last_accuracy_m ?? null}
+      />
 
       {/* Attendance Correction Side Drawer */}
       <Sheet open={corrOpen} onOpenChange={setCorrOpen}>

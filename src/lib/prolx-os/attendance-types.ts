@@ -61,12 +61,14 @@ export type AttendancePolicy30 = {
 export type AuthorizedWorkLocation = {
   id: string;
   name: string;
+  address?: string | null;
   location_type: "office" | "home" | "secondary" | "temporary_remote" | "client_site" | "field_work";
   latitude: number | null;
   longitude: number | null;
   entry_radius_m: number;
   exit_radius_m: number;
   gps_accuracy_m?: number;
+  is_assigned?: boolean;
   active: boolean;
 };
 

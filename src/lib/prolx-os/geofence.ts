@@ -20,19 +20,158 @@ export function haversineDistanceMeters(lat1: number, lon1: number, lat2: number
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+export type OfficeGeofenceValidationResult = {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+  likelySwappedLatLng: boolean;
+};
+
 /**
- * Accuracy-aware circular geofence evaluation across all authorized locations.
- * - Strong inside: distance + reported accuracy <= entry_radius_m
- * - Strong outside: distance - reported accuracy >= exit_radius_m
+ * Validates office coordinates, radii (metres, never km), GPS accuracy threshold,
+ * and entry/exit confirmation durations before persisting official office geofences.
+ */
+export function validateOfficeGeofenceInput(input: {
+  latitude: number | null | undefined;
+  longitude: number | null | undefined;
+  entryRadiusMeters: number;
+  exitRadiusMeters: number;
+  gpsAccuracyMeters: number;
+  entryConfirmationSeconds?: number;
+  exitConfirmationSeconds?: number;
+  capturedAccuracyMeters?: number | null;
+  allowLowAccuracySave?: boolean;
+}): OfficeGeofenceValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  let likelySwappedLatLng = false;
+
+  const lat = input.latitude;
+  const lng = input.longitude;
+
+  if (lat === null || lat === undefined || !Number.isFinite(lat)) {
+    errors.push("Latitude is required and must be a valid decimal coordinate.");
+  } else if (lat < -90 || lat > 90) {
+    if (lng !== null && lng !== undefined && Math.abs(lng) <= 90 && Math.abs(lat) <= 180) {
+      likelySwappedLatLng = true;
+      errors.push("Latitude is outside [-90, 90]. Latitude and longitude appear to be reversed.");
+    } else {
+      errors.push("Latitude must be between -90 and 90 degrees.");
+    }
+  } else if (Math.abs(lat) < 0.0001 && lng !== null && lng !== undefined && Math.abs(lng) < 0.0001) {
+    errors.push("Coordinates (0, 0) are invalid for an office geofence.");
+  }
+
+  if (lng === null || lng === undefined || !Number.isFinite(lng)) {
+    errors.push("Longitude is required and must be a valid decimal coordinate.");
+  } else if (lng < -180 || lng > 180) {
+    errors.push("Longitude must be between -180 and 180 degrees.");
+  }
+
+  // Detect reversed South Asia / Pakistan coordinates (e.g. lat ~60-78, lng ~23-37)
+  if (
+    lat !== null &&
+    lat !== undefined &&
+    lng !== null &&
+    lng !== undefined &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= 60 &&
+    lat <= 80 &&
+    lng >= 23 &&
+    lng <= 38
+  ) {
+    likelySwappedLatLng = true;
+    warnings.push(
+      `Coordinates (${lat}, ${lng}) look reversed for Pakistan (expected latitude ~24–37° N, longitude ~61–77° E).`
+    );
+  }
+
+  if (!Number.isFinite(input.entryRadiusMeters) || input.entryRadiusMeters < 25 || input.entryRadiusMeters > 2000) {
+    if (input.entryRadiusMeters > 0 && input.entryRadiusMeters < 25) {
+      errors.push("Entry radius must be specified in metres (25m–2000m), not kilometres.");
+    } else {
+      errors.push("Entry radius must be between 25 and 2000 metres.");
+    }
+  }
+
+  if (!Number.isFinite(input.exitRadiusMeters) || input.exitRadiusMeters < 40 || input.exitRadiusMeters > 3000) {
+    errors.push("Exit radius must be between 40 and 3000 metres.");
+  } else if (Number.isFinite(input.entryRadiusMeters) && input.exitRadiusMeters <= input.entryRadiusMeters) {
+    errors.push("Exit radius must be strictly greater than entry radius (e.g. 150m entry / 200m exit) to prevent boundary bounce.");
+  }
+
+  if (!Number.isFinite(input.gpsAccuracyMeters) || input.gpsAccuracyMeters < 10 || input.gpsAccuracyMeters > 500) {
+    errors.push("GPS accuracy threshold must be between 10 and 500 metres.");
+  }
+
+  if (input.entryConfirmationSeconds !== undefined) {
+    if (
+      !Number.isFinite(input.entryConfirmationSeconds) ||
+      input.entryConfirmationSeconds < 5 ||
+      input.entryConfirmationSeconds > 600
+    ) {
+      errors.push("Entry confirmation duration must be between 5 and 600 seconds.");
+    }
+  }
+
+  if (input.exitConfirmationSeconds !== undefined) {
+    if (
+      !Number.isFinite(input.exitConfirmationSeconds) ||
+      input.exitConfirmationSeconds < 10 ||
+      input.exitConfirmationSeconds > 900
+    ) {
+      errors.push("Exit confirmation duration must be between 10 and 900 seconds.");
+    }
+  }
+
+  if (
+    input.capturedAccuracyMeters !== null &&
+    input.capturedAccuracyMeters !== undefined &&
+    Number.isFinite(input.capturedAccuracyMeters)
+  ) {
+    if (input.capturedAccuracyMeters > Math.max(input.gpsAccuracyMeters, 75) && !input.allowLowAccuracySave) {
+      errors.push(
+        `Captured GPS accuracy (±${Math.round(input.capturedAccuracyMeters)}m) exceeds the reliable threshold (±${input.gpsAccuracyMeters}m). Recapture near a window/outdoors or explicitly confirm manual coordinate verification.`
+      );
+    } else if (input.capturedAccuracyMeters > input.gpsAccuracyMeters) {
+      warnings.push(
+        `Captured GPS accuracy is ±${Math.round(input.capturedAccuracyMeters)}m (threshold ±${input.gpsAccuracyMeters}m).`
+      );
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    warnings,
+    likelySwappedLatLng,
+  };
+}
+
+/**
+ * Accuracy-aware circular geofence evaluation across all authorized locations (in metres).
+ * - Strong inside: distance + reported accuracy <= entry_radius_m (or distance <= entry_radius_m * 0.6 when accuracy <= maxAccuracy)
+ * - Strong outside: accuracy <= maxAccuracy AND distance - reported accuracy >= exit_radius_m
+ * - Poor accuracy (accuracy > maxAccuracy): low_accuracy or distant_outside_low_accuracy (NEVER confirmed strong_outside)
  * - Otherwise: boundary_uncertain (prevents GPS drift false transitions)
  */
 export function evaluateGeofence(
   obs: GpsObservation,
   locations: AuthorizedWorkLocation[],
-  policy: Pick<AttendancePolicy30, "entry_radius_m" | "exit_radius_m" | "gps_accuracy_m">
-): GeofenceEvaluation {
+  policy: Pick<AttendancePolicy30, "entry_radius_m" | "exit_radius_m" | "gps_accuracy_m">,
+  options: { assignedOfficeId?: string | null } = {}
+): GeofenceEvaluation & {
+  assignedOfficeDistanceMeters?: number | null;
+  assignedOfficeName?: string | null;
+} {
   const activeWithCoords = locations.filter(
-    (loc) => loc.active && loc.latitude !== null && loc.longitude !== null
+    (loc) =>
+      loc.active &&
+      loc.latitude !== null &&
+      loc.longitude !== null &&
+      Number.isFinite(Number(loc.latitude)) &&
+      Number.isFinite(Number(loc.longitude))
   );
 
   if (activeWithCoords.length === 0) {
@@ -40,14 +179,18 @@ export function evaluateGeofence(
       classification: "no_locations",
       location: null,
       distanceMeters: null,
-      accuracyMeters: obs.accuracyMeters,
+      accuracyMeters: Math.round(obs.accuracyMeters),
       effectiveEntryRadius: policy.entry_radius_m,
       effectiveExitRadius: Math.max(policy.exit_radius_m, policy.entry_radius_m),
+      assignedOfficeDistanceMeters: null,
+      assignedOfficeName: null,
     };
   }
 
   let bestLocation: AuthorizedWorkLocation | null = null;
   let bestDistance = Infinity;
+  let assignedDistance: number | null = null;
+  let assignedName: string | null = null;
 
   for (const loc of activeWithCoords) {
     const dist = haversineDistanceMeters(
@@ -56,6 +199,13 @@ export function evaluateGeofence(
       Number(loc.latitude),
       Number(loc.longitude)
     );
+    if (
+      (options.assignedOfficeId && loc.id === options.assignedOfficeId) ||
+      (!options.assignedOfficeId && loc.is_assigned)
+    ) {
+      assignedDistance = Math.round(dist);
+      assignedName = loc.name;
+    }
     if (dist < bestDistance) {
       bestDistance = dist;
       bestLocation = loc;
@@ -68,8 +218,6 @@ export function evaluateGeofence(
   const maxAccuracy = chosen.gps_accuracy_m || policy.gps_accuracy_m || 50;
 
   if (obs.accuracyMeters > maxAccuracy) {
-    // If clearly far outside even accounting for reported uncertainty (e.g. 35,018m - 131m >= 200m),
-    // classify as distant_outside_low_accuracy instead of Boundary / Rechecking.
     if (bestDistance - obs.accuracyMeters >= exitRadius) {
       return {
         classification: "distant_outside_low_accuracy",
@@ -78,6 +226,8 @@ export function evaluateGeofence(
         accuracyMeters: Math.round(obs.accuracyMeters),
         effectiveEntryRadius: entryRadius,
         effectiveExitRadius: exitRadius,
+        assignedOfficeDistanceMeters: assignedDistance,
+        assignedOfficeName: assignedName,
       };
     }
     return {
@@ -87,10 +237,13 @@ export function evaluateGeofence(
       accuracyMeters: Math.round(obs.accuracyMeters),
       effectiveEntryRadius: entryRadius,
       effectiveExitRadius: exitRadius,
+      assignedOfficeDistanceMeters: assignedDistance,
+      assignedOfficeName: assignedName,
     };
   }
 
-  if (bestDistance + obs.accuracyMeters <= entryRadius) {
+  // Inside check: either conservative circle (dist + acc <= entryRadius) OR center is well inside core office zone (dist <= entryRadius * 0.65) with acceptable accuracy
+  if (bestDistance + obs.accuracyMeters <= entryRadius || bestDistance <= entryRadius * 0.65) {
     return {
       classification: "strong_inside",
       location: chosen,
@@ -98,6 +251,8 @@ export function evaluateGeofence(
       accuracyMeters: Math.round(obs.accuracyMeters),
       effectiveEntryRadius: entryRadius,
       effectiveExitRadius: exitRadius,
+      assignedOfficeDistanceMeters: assignedDistance,
+      assignedOfficeName: assignedName,
     };
   }
 
@@ -109,6 +264,8 @@ export function evaluateGeofence(
       accuracyMeters: Math.round(obs.accuracyMeters),
       effectiveEntryRadius: entryRadius,
       effectiveExitRadius: exitRadius,
+      assignedOfficeDistanceMeters: assignedDistance,
+      assignedOfficeName: assignedName,
     };
   }
 
@@ -119,6 +276,8 @@ export function evaluateGeofence(
     accuracyMeters: Math.round(obs.accuracyMeters),
     effectiveEntryRadius: entryRadius,
     effectiveExitRadius: exitRadius,
+    assignedOfficeDistanceMeters: assignedDistance,
+    assignedOfficeName: assignedName,
   };
 }
 
@@ -178,10 +337,21 @@ export function createInitialGeofenceContext(
   };
 }
 
+const UNCONFIRMED_INITIAL_STATES: ReadonlySet<LocationVerificationState> = new Set<LocationVerificationState>([
+  "Waiting for Location",
+  "Verifying Location",
+  "Permission Required",
+  "GPS Unavailable",
+  "Location Unverified",
+]);
+
 /**
  * Deterministic accuracy-aware geofence state machine.
- * Requires >= 2 fresh, sufficiently accurate observations spanning the configured confirmation duration
- * before confirming an entry or exit transition. Prevents single-sample GPS drift flips.
+ * - Requires >= 2 fresh, reliable observations before confirming entry or exit transitions.
+ * - Never classifies poor GPS accuracy as confirmed Outside Office (displays Location Unverified).
+ * - Fast initial acquisition: confirms Inside Office as soon as 2 fresh strong_inside observations arrive
+ *   (or within entry_confirmation_seconds = 10s default when returning from Outside Office).
+ * - Exit confirmation: requires >= 2 fresh strong_outside observations spanning exit_confirmation_seconds (60s default).
  */
 export function stepGeofenceMachine(
   ctx: GeofenceMachineContext,
@@ -202,7 +372,7 @@ export function stepGeofenceMachine(
   const minObs = options.minObservations ?? 2;
   const nowMs = obs.timestampMs;
 
-  // Reject stale/duplicate timestamps so one cached GPS coordinate cannot satisfy a multi-minute window
+  // Reject stale/duplicate timestamps so one cached GPS coordinate cannot satisfy a multi-observation window
   if (ctx.lastFreshObservationAtMs !== null && nowMs <= ctx.lastFreshObservationAtMs) {
     return { next: ctx, action: { type: "none" } };
   }
@@ -253,8 +423,8 @@ export function stepGeofenceMachine(
     lastAccuracyMeters: evaluation.accuracyMeters,
     nearestOfficeId: evaluation.location?.id ?? ctx.nearestOfficeId,
     nearestOfficeName: evaluation.location?.name ?? ctx.nearestOfficeName,
-    lastLocationId: isStrongInside ? (evaluation.location?.id ?? null) : null,
-    lastLocationName: isStrongInside ? (evaluation.location?.name ?? null) : null,
+    lastLocationId: isStrongInside ? (evaluation.location?.id ?? null) : ctx.confirmedState === "Inside Office" ? ctx.lastLocationId : null,
+    lastLocationName: isStrongInside ? (evaluation.location?.name ?? null) : ctx.confirmedState === "Inside Office" ? ctx.lastLocationName : null,
     lastConfirmedLocation: isStrongInside
       ? (evaluation.location?.name ?? ctx.lastConfirmedLocation)
       : ctx.lastConfirmedLocation,
@@ -266,15 +436,15 @@ export function stepGeofenceMachine(
           : "uncertain",
   };
 
+  // Poor GPS accuracy is NEVER confirmed as Outside Office
   if (evaluation.classification === "distant_outside_low_accuracy") {
     return {
       next: {
         ...base,
-        confirmedState:
-          ctx.confirmedState === "Inside Office"
-            ? "Location Unverified"
-            : "Outside Office — Verification Pending",
+        confirmedState: "Location Unverified",
         candidateState: "Outside Office — Verification Pending",
+        lastLocationId: null,
+        lastLocationName: null,
       },
       action: { type: "none" },
     };
@@ -284,6 +454,9 @@ export function stepGeofenceMachine(
     return {
       next: {
         ...base,
+        confirmedState: UNCONFIRMED_INITIAL_STATES.has(ctx.confirmedState)
+          ? "Location Unverified"
+          : ctx.confirmedState,
         candidateState: "Location Unverified",
       },
       action: { type: "none" },
@@ -291,10 +464,12 @@ export function stepGeofenceMachine(
   }
 
   if (evaluation.classification === "boundary_uncertain") {
-    // True boundary uncertainty (accurate GPS between entryRadius and exitRadius).
     return {
       next: {
         ...base,
+        confirmedState: UNCONFIRMED_INITIAL_STATES.has(ctx.confirmedState)
+          ? "Location Unverified"
+          : ctx.confirmedState,
         candidateState: "Boundary / Rechecking",
       },
       action: { type: "none" },
@@ -320,6 +495,8 @@ export function stepGeofenceMachine(
       return {
         next: {
           ...base,
+          lastLocationId: evaluation.location?.id ?? null,
+          lastLocationName: evaluation.location?.name ?? null,
           candidateState: "Inside Office",
           candidateStartedAtMs: null,
           candidateObservationCount: 0,
@@ -328,32 +505,6 @@ export function stepGeofenceMachine(
       };
     }
 
-    // Initial verification before any confirmed state -> immediate verification once strong_inside
-    if (
-      ctx.confirmedState === "Waiting for Location" ||
-      ctx.confirmedState === "Verifying Location" ||
-      ctx.confirmedState === "Permission Required" ||
-      ctx.confirmedState === "GPS Unavailable" ||
-      ctx.confirmedState === "Location Unverified"
-    ) {
-      return {
-        next: {
-          ...base,
-          confirmedState: "Inside Office",
-          candidateState: "Inside Office",
-          candidateStartedAtMs: null,
-          candidateObservationCount: 0,
-        },
-        action: {
-          type: "confirmed_entry",
-          effectiveAtMs: nowMs,
-          confirmedAtMs: nowMs,
-          location: evaluation.location,
-        },
-      };
-    }
-
-    // Returning from Outside Office -> require entry_confirmation_seconds & >= minObs fresh observations
     const startedAt =
       ctx.candidateState === "Entry Pending" && ctx.candidateStartedAtMs !== null
         ? ctx.candidateStartedAtMs
@@ -362,10 +513,19 @@ export function stepGeofenceMachine(
       ctx.candidateState === "Entry Pending" ? ctx.candidateObservationCount + 1 : 1;
     const elapsedSec = (nowMs - startedAt) / 1000;
 
-    if (count >= minObs && elapsedSec >= policy.entry_confirmation_seconds) {
+    // Initial verification before any confirmed Outside state: confirm as soon as >=2 fresh reliable observations arrive (>=2s apart)
+    // Returning from confirmed Outside Office: require >=2 fresh observations spanning entry_confirmation_seconds (default 10s)
+    const isInitialUnconfirmed = UNCONFIRMED_INITIAL_STATES.has(ctx.confirmedState);
+    const requiredEntrySeconds = isInitialUnconfirmed
+      ? Math.min(2, policy.entry_confirmation_seconds)
+      : policy.entry_confirmation_seconds;
+
+    if (count >= minObs && elapsedSec >= requiredEntrySeconds) {
       return {
         next: {
           ...base,
+          lastLocationId: evaluation.location?.id ?? null,
+          lastLocationName: evaluation.location?.name ?? null,
           confirmedState: "Inside Office",
           candidateState: "Inside Office",
           candidateStartedAtMs: null,
@@ -391,7 +551,7 @@ export function stepGeofenceMachine(
     };
   }
 
-  // strong_outside
+  // strong_outside (high accuracy GPS outside exitRadius)
   const firstOutside = ctx.firstReliableOutsideAtMs ?? nowMs;
   base.firstReliableOutsideAtMs = firstOutside;
 
@@ -399,26 +559,8 @@ export function stepGeofenceMachine(
     return {
       next: {
         ...base,
-        candidateState: "Outside Office",
-        candidateStartedAtMs: null,
-        candidateObservationCount: 0,
-      },
-      action: { type: "none" },
-    };
-  }
-
-  // If not checked in yet and initial observation is outside, mark Outside Office immediately
-  if (
-    !options.hasActiveSession &&
-    (ctx.confirmedState === "Waiting for Location" ||
-      ctx.confirmedState === "Verifying Location" ||
-      ctx.confirmedState === "Permission Required" ||
-      ctx.confirmedState === "GPS Unavailable")
-  ) {
-    return {
-      next: {
-        ...base,
-        confirmedState: "Outside Office",
+        lastLocationId: null,
+        lastLocationName: null,
         candidateState: "Outside Office",
         candidateStartedAtMs: null,
         candidateObservationCount: 0,
@@ -434,7 +576,13 @@ export function stepGeofenceMachine(
   const count = ctx.candidateState === "Exit Pending" ? ctx.candidateObservationCount + 1 : 1;
   const elapsedSec = (nowMs - startedAt) / 1000;
 
-  if (count >= minObs && elapsedSec >= policy.exit_confirmation_seconds) {
+  // Before check-in (no active session), still require >=2 fresh observations (~5-10s) so a single initial coarse sample never traps an indoor employee in Outside Office
+  const requiredExitSeconds =
+    !options.hasActiveSession && UNCONFIRMED_INITIAL_STATES.has(ctx.confirmedState)
+      ? Math.min(8, policy.exit_confirmation_seconds)
+      : policy.exit_confirmation_seconds;
+
+  if (count >= minObs && elapsedSec >= requiredExitSeconds) {
     let effectiveAtMs = firstOutside;
     if (policy.effective_transition_policy === "confirmation_time") {
       effectiveAtMs = nowMs;
@@ -448,6 +596,8 @@ export function stepGeofenceMachine(
     return {
       next: {
         ...base,
+        lastLocationId: null,
+        lastLocationName: null,
         confirmedState: "Outside Office",
         candidateState: "Outside Office",
         candidateStartedAtMs: null,
@@ -466,6 +616,9 @@ export function stepGeofenceMachine(
   return {
     next: {
       ...base,
+      confirmedState: UNCONFIRMED_INITIAL_STATES.has(ctx.confirmedState)
+        ? "Location Unverified"
+        : ctx.confirmedState,
       candidateState: "Exit Pending",
       candidateStartedAtMs: startedAt,
       candidateObservationCount: count,
@@ -496,7 +649,7 @@ export function formatLocationDisplay(params: {
     state === "Outside Office — Unverified" ||
     state === "distant_outside_low_accuracy"
   ) {
-    return "Outside Office — Unverified";
+    return "Location Unverified";
   }
   if (
     state === "Permission Required" ||
@@ -509,5 +662,3 @@ export function formatLocationDisplay(params: {
   if (state === "strong_outside") return "Outside Office";
   return "Location Unverified";
 }
-
-

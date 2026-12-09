@@ -1,9 +1,9 @@
 import { cache } from "react";
-import { getSiteSettings } from "@/app/settings-actions";
+import { getCachedPublicSiteSettings } from "./public-data-cache";
 import { brand, externalUrl } from "./brand";
 
 export const publicSettings = cache(async () => {
-  const { data } = await getSiteSettings();
+  const data = await getCachedPublicSiteSettings();
   const rawEmail = typeof data.contact_email === "string" ? data.contact_email.trim() : "";
   const isValidPublicEmail =
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) &&

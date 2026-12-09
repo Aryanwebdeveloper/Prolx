@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getConversationsAction } from "@/app/dashboard/workspaces/messaging-actions";
+import { getOfficesManagementBundle } from "@/app/dashboard/workspaces/office-actions";
 import AnnouncementsManagerPanel from "@/components/admin/announcements-manager-panel";
 import { DepartmentsDirectory, type DepartmentSummary } from "@/components/prolx-os/departments-directory";
 import { MessagingCenter } from "@/components/prolx-os/messaging-center";
@@ -7,8 +8,8 @@ import { Choice, Field, labelStatus, Panel, Records } from "@/components/prolx-o
 import { StatusBadge } from "@/components/prolx-os/ui-primitives";
 import { WorkCalendar, type CalendarHoliday, type CalendarSchedule } from "@/components/prolx-os/work-calendar";
 import {
+  OfficeLocationsManager,
   OrganizationSetupChecklist,
-  SmartOfficeCreator,
   type WorkLocationRequestRow,
 } from "@/components/prolx-os/work-location-manager";
 import { WorkspaceForm } from "@/components/prolx-os/workspace-controls";
@@ -47,8 +48,8 @@ export async function renderExtendedSection({
   const managers = ["executive", "management", "team"].includes(workspace);
 
   if (section === "organization") {
-    const [officesRes, teamsRes, schedulesRes, wfhRes, deptsRes, empsRes, projsRes, tasksRes, allTeamsRes, membershipsRes] = await Promise.all([
-      supabase.rpc("prolx_offices", scope),
+    const [officeBundleRes, teamsRes, schedulesRes, wfhRes, deptsRes, empsRes, projsRes, tasksRes, allTeamsRes, membershipsRes] = await Promise.all([
+      getOfficesManagementBundle(grant.organization_id),
       supabase.rpc("prolx_teams", departmentScope),
       supabase.rpc("prolx_work_schedules", scope),
       ["executive", "hr"].includes(workspace)
@@ -61,7 +62,23 @@ export async function renderExtendedSection({
       supabase.from("teams").select("id, name, department_id, lead_id").eq("organization_id", grant.organization_id).is("archived_at", null).order("name"),
       supabase.from("team_memberships").select("team_id, profile_id"),
     ]);
-    const offices = (officesRes.data ?? []) as { id: string; name: string; address: string | null; entry_radius_m: number; exit_radius_m: number; active: boolean }[];
+    const officeBundle = officeBundleRes.data ?? {
+      offices: [],
+      policyDefaults: {
+        entry_radius_m: 150,
+        exit_radius_m: 200,
+        gps_accuracy_m: 50,
+        entry_confirmation_seconds: 10,
+        exit_confirmation_seconds: 60,
+        heartbeat_interval_seconds: 300,
+        policy_version: 1,
+      },
+      employees: [],
+      departments: [],
+      auditHistory: [],
+      reviewReports: [],
+    };
+    const offices = officeBundle.offices;
     const teams = (teamsRes.data ?? []) as { id: string; name: string; department_name: string; lead_name: string | null; member_count: number }[];
     const schedules = (schedulesRes.data ?? []) as { id: string }[];
     const wfhRequests = (wfhRes.data ?? []) as WorkLocationRequestRow[];
@@ -130,18 +147,10 @@ export async function renderExtendedSection({
           schedulesCount={schedules.length}
           assignedEmployeesCount={employeeOptions.length}
         />
-        {canManageOrg && (
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Panel title="Add office location &amp; geofence" description="Capture GPS coordinates or enter manually with entry/exit boundaries.">
-              <SmartOfficeCreator grant={grant} />
-            </Panel>
-          </div>
-        )}
-        <Records
-          title="Offices & geofence configuration"
-          headers={["Office", "Address", "Entry / Exit radius", "Status"]}
-          path={path} page={page} hasMore={false} error={!!officesRes.error} exportFilename="offices"
-          rows={offices.map((o) => ({ id: o.id, cells: [o.name, o.address, `${o.entry_radius_m}m / ${o.exit_radius_m}m`, o.active ? "Active" : "Inactive"] }))}
+        <OfficeLocationsManager
+          grant={grant}
+          bundle={officeBundle}
+          canManage={canManageOrg}
         />
         <Records
           title="Teams & reporting structure"

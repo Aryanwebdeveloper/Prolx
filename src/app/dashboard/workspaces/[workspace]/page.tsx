@@ -58,6 +58,7 @@ import {
   type WorkspaceGrant,
 } from "@/lib/prolx-os/workspaces";
 import { renderExtendedSection } from "./extended-sections";
+import { resolveCurrentUserAccess } from "@/lib/prolx-os/workspace-permissions";
 
 const workspaceSections: Record<Workspace, readonly Section[]> = {
   executive: [
@@ -100,30 +101,16 @@ export default async function WorkspacePage({
   if (!isWorkspace(workspace)) notFound();
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/sign-in");
+  const access = await resolveCurrentUserAccess();
+  if (!access) redirect("/sign-in");
+  if (access.profile?.status !== "active") redirect("/dashboard");
+  const assignedOfficeId = access.assignedOfficeId;
+  const isSuperAdmin = access.isSuperAdmin;
 
-  const [grantResult, profileResult] = await Promise.all([
-    supabase.rpc("prolx_workspaces"),
-    supabase.from("profiles").select("full_name, email, role, status, avatar_url").eq("id", user.id).maybeSingle(),
-  ]);
+  const user = { id: access.userId, email: access.email ?? undefined };
+  const profileResult = { data: access.profile };
+  const grants = access.grants;
 
-  if (grantResult.error) {
-    return (
-      <main className="mx-auto max-w-xl p-6">
-        <ErrorState
-          title="Workspace unavailable"
-          description="Your workspace permissions could not be verified. Please try again."
-          retryHref="/dashboard"
-          diagnosticCode={grantResult.error.code}
-        />
-      </main>
-    );
-  }
-
-  const grants = (grantResult.data ?? []) as WorkspaceGrant[];
   const selectedGrant =
     grants.find(
       (item) =>
@@ -136,7 +123,12 @@ export default async function WorkspacePage({
         item.workspace === workspace &&
         (requested.org === undefined || item.organization_id === requested.org)
     );
-  if (!selectedGrant) notFound();
+  if (!selectedGrant) {
+    if (grants.length > 0) {
+      redirect(workspacePath(grants[0]));
+    }
+    redirect("/dashboard");
+  }
   const grant: WorkspaceGrant = selectedGrant;
 
   const sections = workspaceSections[workspace];
@@ -218,11 +210,20 @@ export default async function WorkspacePage({
       }
 
       if (workspace === "staff") {
-        const [overviewRes, officesRes, unresolvedRes] = await Promise.all([
+        const [overviewRes, officesDirectRes, officesRpcRes, unresolvedRes] = await Promise.all([
           supabase.rpc("prolx_staff_overview", { p_org: grant.organization_id }),
+          supabase
+            .from("offices")
+            .select("id, name, address, latitude, longitude, entry_radius_m, exit_radius_m, gps_accuracy_m, active")
+            .eq("organization_id", grant.organization_id)
+            .eq("active", true)
+            .order("name"),
           supabase.rpc("prolx_offices", scope),
           supabase.rpc("prolx_legacy_attendance_queue", { ...scope, p_offset: 0 }),
         ]);
+        const resolvedOffices = ((officesDirectRes.data && officesDirectRes.data.length > 0
+          ? officesDirectRes.data
+          : officesRpcRes.data) ?? []) as OfficeGeofence[];
 
         if (overviewRes.error || !overviewRes.data) {
           // Graceful fallback if 202612030016 migration is not yet applied on live DB
@@ -270,7 +271,8 @@ export default async function WorkspacePage({
               grant={grant}
               userName={userName}
               overview={fallbackOverview}
-              offices={(officesRes.data ?? []) as OfficeGeofence[]}
+              offices={resolvedOffices}
+              assignedOfficeId={assignedOfficeId}
               unresolvedSessions={[]}
             />
           );
@@ -281,7 +283,8 @@ export default async function WorkspacePage({
             grant={grant}
             userName={userName}
             overview={overviewRes.data as StaffOverviewPayload}
-            offices={(officesRes.data ?? []) as OfficeGeofence[]}
+            offices={resolvedOffices}
+            assignedOfficeId={assignedOfficeId}
             unresolvedSessions={(unresolvedRes.data ?? []) as UnresolvedSessionItem[]}
           />
         );
@@ -478,6 +481,7 @@ export default async function WorkspacePage({
           <PeopleManagement
             grant={grant}
             currentUserId={user!.id}
+            canGrantWorkspaces={isSuperAdmin}
             initialRows={dirRes.rows}
             initialTotalCount={dirRes.totalCount}
             initialStats={statsRes.data ?? null}
@@ -757,8 +761,16 @@ export default async function WorkspacePage({
       const nowPkt = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Karachi" }));
       const canReconcile = workspace === "hr" || workspace === "executive";
       const canMonitor = canReconcile || workspace === "management" || workspace === "team";
-      const [{ data, error }, officesRes, monthlyRes, queueRes, overviewRes, wfhRes, policyRes, hrAccRes, liveRes] = await Promise.all([
+      const [{ data, error }, officesDirectRes, officesRes, monthlyRes, queueRes, overviewRes, wfhRes, policyRes, hrAccRes, liveRes] = await Promise.all([
         supabase.rpc("prolx_attendance", { ...scope, p_offset: scopedPage.p_offset }),
+        workspace === "staff"
+          ? supabase
+              .from("offices")
+              .select("id, name, address, latitude, longitude, entry_radius_m, exit_radius_m, gps_accuracy_m, active")
+              .eq("organization_id", grant.organization_id)
+              .eq("active", true)
+              .order("name")
+          : Promise.resolve({ data: [] }),
         workspace === "staff" ? supabase.rpc("prolx_offices", scope) : Promise.resolve({ data: [] }),
         supabase.rpc("prolx_attendance_monthly_report", { ...scope, p_year: nowPkt.getFullYear(), p_month: nowPkt.getMonth() + 1 }),
         supabase.rpc("prolx_legacy_attendance_queue", { ...scope, p_offset: 0 }),
@@ -769,7 +781,9 @@ export default async function WorkspacePage({
         canMonitor ? supabase.rpc("prolx_hr_live_attendance", { ...scope, p_date: null, p_department_id: null, p_search: "" }) : Promise.resolve({ data: null }),
       ]);
       const history = (data ?? []) as Attendance[];
-      const offices = (officesRes.data ?? []) as OfficeGeofence[];
+      const offices = ((officesDirectRes.data && officesDirectRes.data.length > 0
+        ? officesDirectRes.data
+        : officesRes.data) ?? []) as OfficeGeofence[];
       const monthly = (monthlyRes.data ?? []) as { profile_id: string; employee: string; present_days: number; late_days: number; absent_days: number; approved_leave_hours: number; recorded_minutes: number }[];
       const queueRows = (queueRes.data ?? []) as LegacyAttendanceQueueRow[];
       const staffOverview = overviewRes.data as StaffOverviewPayload | null;
@@ -795,6 +809,7 @@ export default async function WorkspacePage({
                 today={staffOverview?.today ?? null}
                 openBreak={staffOverview?.openBreak ?? null}
                 offices={offices}
+                assignedOfficeId={assignedOfficeId}
                 approvedWorkLocations={staffOverview?.approvedWorkLocations}
                 policy={staffOverview?.policy as any}
                 schedule={staffOverview?.schedule ?? null}

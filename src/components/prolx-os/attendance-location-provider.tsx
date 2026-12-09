@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
+import { createClient } from "../../../supabase/client";
 import {
   computeJitteredHeartbeatDelay,
   DEFAULT_ENTRY_RADIUS_M,
@@ -19,9 +20,12 @@ import {
   ENTRY_CONFIRMATION_SECONDS,
   EXIT_CONFIRMATION_SECONDS,
   EXTENDED_UNVERIFIED_MS,
+  FOLLOWUP_CONFIRMATION_SAMPLE_MS,
   GPS_OBSERVATION_FRESHNESS_MS,
   HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_STALE_WARNING_MS,
+  INITIAL_GPS_TIMEOUT_MS,
+  OFFICE_CONFIG_BROADCAST_CHANNEL,
 } from "@/lib/prolx-os/attendance-config";
 import type {
   AttendancePolicy30,
@@ -55,16 +59,23 @@ export type AttendanceLocationSnapshot = {
   candidateState: LocationVerificationState;
   locationName: string | null;
   nearestOfficeName: string | null;
+  assignedOfficeId: string | null;
+  assignedOfficeName: string | null;
+  assignedOfficeDistanceMeters: number | null;
   lastConfirmedLocation: string | null;
   confidence: "high" | "medium" | "uncertain" | "unavailable";
   distanceMeters: number | null;
   accuracyMeters: number | null;
+  effectiveEntryRadiusMeters: number;
+  effectiveExitRadiusMeters: number;
+  effectiveMaxAccuracyMeters: number;
   lastVerifiedAtMs: number | null;
   lastServerSyncAtMs: number | null;
   nextHeartbeatAtMs: number | null;
   syncStatus: SyncStatusLabel;
   latestCoords: { lat: number; lng: number; accuracy: number } | null;
   isStale: boolean;
+  isRetryingLocation: boolean;
   isOnline: boolean;
   isPageVisible: boolean;
   isLeaderTab: boolean;
@@ -90,6 +101,11 @@ function getOrCreateDeviceSessionId(): string {
   return id;
 }
 
+function isProtectedDashboardRoute(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.location.pathname.startsWith("/dashboard");
+}
+
 const DEFAULT_POLICY = {
   auto_location_verification: true,
   auto_checkin_enabled: false,
@@ -111,6 +127,8 @@ const DEFAULT_POLICY = {
 export function AttendanceLocationProvider({
   orgId,
   locations,
+  assignedOfficeId = null,
+  assignedOfficeName: propAssignedOfficeName = null,
   policy,
   hasActiveSession,
   isCheckedOut,
@@ -121,6 +139,8 @@ export function AttendanceLocationProvider({
 }: {
   orgId: string;
   locations: AuthorizedWorkLocation[];
+  assignedOfficeId?: string | null;
+  assignedOfficeName?: string | null;
   policy?: Partial<AttendancePolicy30> | null;
   hasActiveSession: boolean;
   isCheckedOut: boolean;
@@ -130,7 +150,12 @@ export function AttendanceLocationProvider({
   children: ReactNode;
 }) {
   const router = useRouter();
-  const effectivePolicy = useMemo(() => ({ ...DEFAULT_POLICY, ...(policy ?? {}) }), [policy]);
+  const effectivePolicy = useMemo(() => {
+    const merged = { ...DEFAULT_POLICY, ...(policy ?? {}) };
+    // Normalize legacy 120s/180s defaults when no custom override was explicitly configured beyond v1
+    return merged;
+  }, [policy]);
+
   const [deviceSessionId] = useState(() => getOrCreateDeviceSessionId());
   const [permission, setPermission] = useState<LocationPermissionStatus>("unknown");
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== "undefined" ? navigator.onLine : true));
@@ -140,7 +165,14 @@ export function AttendanceLocationProvider({
   const [isLeaderTab, setIsLeaderTab] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [latestCoords, setLatestCoords] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
+  const [assignedOfficeDistanceMeters, setAssignedOfficeDistanceMeters] = useState<number | null>(null);
+  const [effectiveRadii, setEffectiveRadii] = useState(() => ({
+    entry: effectivePolicy.entry_radius_m,
+    exit: effectivePolicy.exit_radius_m,
+    accuracy: effectivePolicy.gps_accuracy_m,
+  }));
   const [isStale, setIsStale] = useState(false);
+  const [isRetryingLocation, setIsRetryingLocation] = useState(false);
   const [lastServerSyncAtMs, setLastServerSyncAtMs] = useState<number | null>(() =>
     initialLastSyncIso ? new Date(initialLastSyncIso).getTime() : null
   );
@@ -153,12 +185,32 @@ export function AttendanceLocationProvider({
 
   const machineRef = useRef(machine);
   machineRef.current = machine;
+  const latestCoordsRef = useRef<{ lat: number; lng: number; accuracy: number } | null>(null);
+  latestCoordsRef.current = latestCoords;
+  const latestObsRef = useRef<GpsObservation | null>(null);
   const watchIdRef = useRef<number | null>(null);
+  const followupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timeoutStreakRef = useRef<number>(0);
   const inFlightTransitionRef = useRef<boolean>(false);
   const autoCheckinAttemptedRef = useRef<boolean>(false);
   const backoffRef = useRef<number>(0);
   const sessionActiveRef = useRef<boolean>(hasActiveSession);
   sessionActiveRef.current = hasActiveSession;
+
+  const resolvedAssignedOffice = useMemo(() => {
+    if (assignedOfficeId) {
+      const match = locations.find((l) => l.id === assignedOfficeId);
+      if (match) return match;
+    }
+    const flagged = locations.find((l) => l.is_assigned && l.location_type === "office");
+    if (flagged) return flagged;
+    const activeOffices = locations.filter((l) => l.active && l.location_type === "office");
+    if (propAssignedOfficeName) {
+      const byName = activeOffices.find((l) => l.name === propAssignedOfficeName);
+      if (byName) return byName;
+    }
+    return activeOffices.length === 1 ? activeOffices[0] : null;
+  }, [assignedOfficeId, propAssignedOfficeName, locations]);
 
   // Synchronize machine state when authoritative server session completes or refreshes
   useEffect(() => {
@@ -189,6 +241,7 @@ export function AttendanceLocationProvider({
       obs: GpsObservation | null,
       metadata: Record<string, unknown> = {}
     ) => {
+      if (!isProtectedDashboardRoute()) return;
       if (inFlightTransitionRef.current) return;
       inFlightTransitionRef.current = true;
       setSyncPending(true);
@@ -246,7 +299,7 @@ export function AttendanceLocationProvider({
           deviceSessionId,
           resetGeneration: effectivePolicy.reset_generation,
           metadata,
-        }).catch(() => { });
+        }).catch(() => {});
       } finally {
         inFlightTransitionRef.current = false;
         setSyncPending(false);
@@ -255,24 +308,38 @@ export function AttendanceLocationProvider({
     [orgId, deviceSessionId, effectivePolicy.reset_generation, router]
   );
 
-  const handleObservation = useCallback(
-    (pos: GeolocationPosition) => {
-      const obs: GpsObservation = {
-        latitude: pos.coords.latitude,
-        longitude: pos.coords.longitude,
-        accuracyMeters: pos.coords.accuracy,
-        timestampMs: pos.timestamp || Date.now(),
-      };
+  const processObservation = useCallback(
+    (obs: GpsObservation) => {
+      if (!isProtectedDashboardRoute()) return;
+      latestObsRef.current = obs;
+      timeoutStreakRef.current = 0;
       setPermission("granted");
       setErrorMessage(null);
       setIsStale(false);
+      setIsRetryingLocation(false);
       setLatestCoords({
         lat: obs.latitude,
         lng: obs.longitude,
         accuracy: Math.round(obs.accuracyMeters),
       });
 
-      const evaluation = evaluateGeofence(obs, locations, effectivePolicy);
+      const evaluation = evaluateGeofence(obs, locations, effectivePolicy, {
+        assignedOfficeId: resolvedAssignedOffice?.id ?? assignedOfficeId,
+      });
+      setAssignedOfficeDistanceMeters(
+        evaluation.assignedOfficeDistanceMeters ?? evaluation.distanceMeters
+      );
+      setEffectiveRadii({
+        entry: evaluation.effectiveEntryRadius,
+        exit: evaluation.effectiveExitRadius,
+        accuracy:
+          evaluation.location?.gps_accuracy_m ??
+          resolvedAssignedOffice?.gps_accuracy_m ??
+          effectivePolicy.gps_accuracy_m,
+      });
+
+      // Capture previous confirmedState BEFORE updating machineRef so re-entry/recovery transitions fire reliably!
+      const prevConfirmedState = machineRef.current.confirmedState;
       const { next, action } = stepGeofenceMachine(
         machineRef.current,
         obs,
@@ -288,6 +355,50 @@ export function AttendanceLocationProvider({
       setMachine(next);
       machineRef.current = next;
 
+      // Stationary device confirmation helper:
+      // watchPosition does not fire a 2nd event when an employee sits still at their desk.
+      // Schedule a single local GPS sample when Entry Pending or Exit Pending needs confirmation.
+      if (followupTimerRef.current) {
+        clearTimeout(followupTimerRef.current);
+        followupTimerRef.current = null;
+      }
+      if (
+        typeof navigator !== "undefined" &&
+        "geolocation" in navigator &&
+        (next.candidateState === "Entry Pending" || next.candidateState === "Exit Pending")
+      ) {
+        const startedAt = next.candidateStartedAtMs ?? obs.timestampMs;
+        const elapsedMs = Math.max(0, Date.now() - startedAt);
+        const targetWindowMs =
+          next.candidateState === "Entry Pending"
+            ? prevConfirmedState === "Outside Office"
+              ? effectivePolicy.entry_confirmation_seconds * 1000
+              : FOLLOWUP_CONFIRMATION_SAMPLE_MS
+            : sessionActiveRef.current
+              ? effectivePolicy.exit_confirmation_seconds * 1000
+              : Math.min(8_000, effectivePolicy.exit_confirmation_seconds * 1000);
+        const waitMs = Math.max(2_500, targetWindowMs - elapsedMs + 400);
+
+        followupTimerRef.current = setTimeout(() => {
+          followupTimerRef.current = null;
+          if (!isProtectedDashboardRoute()) return;
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              const rawTs = pos.timestamp || Date.now();
+              const prevTs = machineRef.current.lastFreshObservationAtMs ?? 0;
+              processObservation({
+                latitude: pos.coords.latitude,
+                longitude: pos.coords.longitude,
+                accuracyMeters: pos.coords.accuracy,
+                timestampMs: rawTs > prevTs ? rawTs : Date.now(),
+              });
+            },
+            () => {},
+            { enableHighAccuracy: true, timeout: INITIAL_GPS_TIMEOUT_MS, maximumAge: 0 }
+          );
+        }, waitMs);
+      }
+
       if (!isLeaderTab) return;
 
       if (action.type === "confirmed_exit" && sessionActiveRef.current && effectivePolicy.auto_exit_detection) {
@@ -302,12 +413,23 @@ export function AttendanceLocationProvider({
             : null,
         });
       } else if (action.type === "confirmed_entry") {
-        if (sessionActiveRef.current && effectivePolicy.auto_reentry_detection && machineRef.current.confirmedState === "Outside Office") {
+        if (
+          sessionActiveRef.current &&
+          effectivePolicy.auto_reentry_detection &&
+          (prevConfirmedState === "Outside Office" ||
+            prevConfirmedState === "Outside Office — Verification Pending")
+        ) {
           void dispatchServerEvent("office_reentry", obs, {
             effective_at: new Date(action.effectiveAtMs).toISOString(),
             confirmed_at: new Date(action.confirmedAtMs).toISOString(),
           });
-        } else if (sessionActiveRef.current && machineRef.current.confirmedState === "Location Unverified") {
+        } else if (
+          sessionActiveRef.current &&
+          (prevConfirmedState === "Location Unverified" ||
+            prevConfirmedState === "Waiting for Location" ||
+            prevConfirmedState === "Verifying Location" ||
+            prevConfirmedState === "GPS Unavailable")
+        ) {
           void dispatchServerEvent("location_recovered", obs);
         } else if (
           !sessionActiveRef.current &&
@@ -321,91 +443,241 @@ export function AttendanceLocationProvider({
         }
       }
     },
-    [locations, effectivePolicy, isCheckedOut, approvedWorkMode, isLeaderTab, dispatchServerEvent]
+    [
+      locations,
+      effectivePolicy,
+      resolvedAssignedOffice,
+      assignedOfficeId,
+      isCheckedOut,
+      approvedWorkMode,
+      isLeaderTab,
+      dispatchServerEvent,
+    ]
   );
 
-  const handleGeoError = useCallback((err: GeolocationPositionError) => {
-    if (err.code === err.PERMISSION_DENIED) {
-      setPermission("denied");
-      setErrorMessage("Location permission was denied. Enable it in browser settings or use correction requests.");
-      setMachine((prev) => ({
-        ...prev,
-        confirmedState: "Permission Required",
-        candidateState: "Permission Required",
-      }));
-    } else if (err.code === err.POSITION_UNAVAILABLE) {
-      setErrorMessage("GPS position is currently unavailable.");
-      setMachine((prev) => ({
-        ...prev,
-        confirmedState: "GPS Unavailable",
-        candidateState: "GPS Unavailable",
-      }));
-    } else {
-      setErrorMessage("Location request timed out. Retrying...");
-    }
-  }, []);
-
-  const startWatcher = useCallback(() => {
-    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
-      setPermission("unsupported");
-      return;
-    }
-    if (watchIdRef.current !== null) return;
-
-    setMachine((prev) =>
-      prev.confirmedState === "Waiting for Location" || prev.confirmedState === "Permission Required"
-        ? { ...prev, confirmedState: "Verifying Location", candidateState: "Verifying Location" }
-        : prev
+  // Re-evaluate immediately whenever Admin/HR updates office coordinates or geofence radii
+  useEffect(() => {
+    if (!latestObsRef.current || !isProtectedDashboardRoute()) return;
+    const prev = latestObsRef.current;
+    const evaluation = evaluateGeofence(prev, locations, effectivePolicy, {
+      assignedOfficeId: resolvedAssignedOffice?.id ?? assignedOfficeId,
+    });
+    setAssignedOfficeDistanceMeters(
+      evaluation.assignedOfficeDistanceMeters ?? evaluation.distanceMeters
     );
-
-    navigator.geolocation.getCurrentPosition(handleObservation, handleGeoError, {
-      enableHighAccuracy: true,
-      timeout: 12000,
-      maximumAge: 10000,
+    setEffectiveRadii({
+      entry: evaluation.effectiveEntryRadius,
+      exit: evaluation.effectiveExitRadius,
+      accuracy:
+        evaluation.location?.gps_accuracy_m ??
+        resolvedAssignedOffice?.gps_accuracy_m ??
+        effectivePolicy.gps_accuracy_m,
     });
+    // Re-evaluate state with updated office coordinates
+    if (evaluation.classification === "strong_inside" && machineRef.current.confirmedState !== "Inside Office") {
+      processObservation({ ...prev, timestampMs: Date.now() });
+    } else if (evaluation.classification === "strong_outside" && machineRef.current.confirmedState === "Inside Office") {
+      processObservation({ ...prev, timestampMs: Date.now() });
+    } else {
+      setMachine((curr) => ({
+        ...curr,
+        lastDistanceMeters: evaluation.distanceMeters,
+        nearestOfficeId: evaluation.location?.id ?? curr.nearestOfficeId,
+        nearestOfficeName: evaluation.location?.name ?? curr.nearestOfficeName,
+      }));
+    }
+  }, [locations, effectivePolicy, resolvedAssignedOffice, assignedOfficeId, processObservation]);
 
-    watchIdRef.current = navigator.geolocation.watchPosition(handleObservation, handleGeoError, {
-      enableHighAccuracy: false,
-      timeout: 15000,
-      maximumAge: 30000,
-    });
-  }, [handleObservation, handleGeoError]);
+  const handleObservation = useCallback(
+    (pos: GeolocationPosition) => {
+      const rawTs = pos.timestamp || Date.now();
+      const prevTs = machineRef.current.lastFreshObservationAtMs ?? 0;
+      processObservation({
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+        accuracyMeters: pos.coords.accuracy,
+        timestampMs: rawTs > prevTs ? rawTs : Date.now(),
+      });
+    },
+    [processObservation]
+  );
+
+  const handleGeoError = useCallback(
+    (err: GeolocationPositionError) => {
+      setIsRetryingLocation(false);
+      if (err.code === err.PERMISSION_DENIED) {
+        setPermission("denied");
+        setErrorMessage("Location permission was denied. Enable location access in browser settings and click Retry Location.");
+        setMachine((prev) => ({
+          ...prev,
+          confirmedState: "Permission Required",
+          candidateState: "Permission Required",
+        }));
+      } else if (err.code === err.POSITION_UNAVAILABLE) {
+        setErrorMessage("GPS position is currently unavailable on this device.");
+        setMachine((prev) => ({
+          ...prev,
+          confirmedState: prev.confirmedState === "Inside Office" ? "Location Unverified" : "GPS Unavailable",
+          candidateState: "GPS Unavailable",
+        }));
+      } else {
+        timeoutStreakRef.current += 1;
+        setErrorMessage("High-accuracy GPS timed out indoors. Retrying fresh observation...");
+        if (timeoutStreakRef.current >= 2 && typeof navigator !== "undefined" && navigator.geolocation) {
+          // Graceful indoor fallback sample (still subject to gps_accuracy_m so coarse fixes show Location Unverified, never Outside Office)
+          navigator.geolocation.getCurrentPosition(handleObservation, () => {}, {
+            enableHighAccuracy: false,
+            timeout: 8000,
+            maximumAge: 5000,
+          });
+        }
+      }
+    },
+    [handleObservation]
+  );
 
   const stopWatcher = useCallback(() => {
+    if (followupTimerRef.current) {
+      clearTimeout(followupTimerRef.current);
+      followupTimerRef.current = null;
+    }
     if (watchIdRef.current !== null && typeof navigator !== "undefined" && navigator.geolocation) {
       navigator.geolocation.clearWatch(watchIdRef.current);
       watchIdRef.current = null;
     }
   }, []);
 
-  // Multi-tab leader election via BroadcastChannel
-  useEffect(() => {
-    if (typeof window === "undefined" || !("BroadcastChannel" in window)) return;
-    const bc = new BroadcastChannel(`prolx_att_${orgId}`);
-    const tabId = crypto.randomUUID();
-    let lastLeaderPing = Date.now();
-
-    bc.onmessage = (ev) => {
-      if (ev.data?.type === "leader_ping" && ev.data.tabId !== tabId) {
-        lastLeaderPing = Date.now();
-        if (ev.data.tabId < tabId) setIsLeaderTab(false);
+  const startWatcher = useCallback(
+    (forceFreshRetry = false) => {
+      if (!isProtectedDashboardRoute()) return;
+      if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+        setPermission("unsupported");
+        return;
       }
-    };
 
-    const interval = setInterval(() => {
-      if (Date.now() - lastLeaderPing > 12000) setIsLeaderTab(true);
-      if (isLeaderTab) bc.postMessage({ type: "leader_ping", tabId });
-    }, 5000);
-    bc.postMessage({ type: "leader_ping", tabId });
+      if (forceFreshRetry) {
+        setIsRetryingLocation(true);
+        setErrorMessage(null);
+        stopWatcher();
+        setMachine((prev) =>
+          prev.confirmedState !== "Inside Office"
+            ? {
+                ...prev,
+                confirmedState: "Verifying Location",
+                candidateState: "Verifying Location",
+                candidateStartedAtMs: null,
+                candidateObservationCount: 0,
+              }
+            : prev
+        );
+      } else if (watchIdRef.current !== null) {
+        return;
+      } else {
+        setMachine((prev) =>
+          prev.confirmedState === "Waiting for Location" || prev.confirmedState === "Permission Required"
+            ? { ...prev, confirmedState: "Verifying Location", candidateState: "Verifying Location" }
+            : prev
+        );
+      }
+
+      // Fast fresh high-accuracy acquisition (5-15s target)
+      navigator.geolocation.getCurrentPosition(handleObservation, handleGeoError, {
+        enableHighAccuracy: true,
+        timeout: INITIAL_GPS_TIMEOUT_MS,
+        maximumAge: 0,
+      });
+
+      // Shared continuous high-accuracy watcher (never uses 30s-stale coarse IP/cell cache)
+      watchIdRef.current = navigator.geolocation.watchPosition(handleObservation, handleGeoError, {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 3000,
+      });
+    },
+    [handleObservation, handleGeoError, stopWatcher]
+  );
+
+  const requestLocationNow = useCallback(() => {
+    startWatcher(true);
+  }, [startWatcher]);
+
+  // Multi-tab leader election + Office configuration invalidation listener via BroadcastChannel
+  useEffect(() => {
+    if (typeof window === "undefined" || !isProtectedDashboardRoute()) return;
+
+    const cleanups: Array<() => void> = [];
+
+    if ("BroadcastChannel" in window) {
+      const bc = new BroadcastChannel(`prolx_att_${orgId}`);
+      const tabId = crypto.randomUUID();
+      let lastLeaderPing = Date.now();
+
+      bc.onmessage = (ev) => {
+        if (ev.data?.type === "leader_ping" && ev.data.tabId !== tabId) {
+          lastLeaderPing = Date.now();
+          if (ev.data.tabId < tabId) setIsLeaderTab(false);
+        }
+      };
+
+      const interval = setInterval(() => {
+        if (Date.now() - lastLeaderPing > 12000) setIsLeaderTab(true);
+        if (isLeaderTab) bc.postMessage({ type: "leader_ping", tabId });
+      }, 5000);
+      bc.postMessage({ type: "leader_ping", tabId });
+
+      const officeSyncBc = new BroadcastChannel(OFFICE_CONFIG_BROADCAST_CHANNEL);
+      officeSyncBc.onmessage = (ev) => {
+        if (!ev.data?.orgId || ev.data.orgId === orgId) {
+          router.refresh();
+        }
+      };
+
+      cleanups.push(() => {
+        clearInterval(interval);
+        bc.close();
+        officeSyncBc.close();
+      });
+    }
+
+    // Listen for live Supabase office / policy updates so employee devices refresh cached geofences
+    try {
+      const supabase = createClient();
+      const channel = supabase
+        .channel(`prolx-office-cfg-${orgId}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "offices", filter: `organization_id=eq.${orgId}` },
+          () => {
+            router.refresh();
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "attendance_policies", filter: `organization_id=eq.${orgId}` },
+          () => {
+            router.refresh();
+          }
+        )
+        .subscribe();
+
+      cleanups.push(() => {
+        void supabase.removeChannel(channel);
+      });
+    } catch {
+      // Realtime optional fallback
+    }
 
     return () => {
-      clearInterval(interval);
-      bc.close();
+      for (const fn of cleanups) fn();
     };
-  }, [orgId, isLeaderTab]);
+  }, [orgId, isLeaderTab, router]);
 
   // Automatic permission check & watcher lifecycle (stops immediately on checkout!)
   useEffect(() => {
+    if (!isProtectedDashboardRoute()) {
+      stopWatcher();
+      return;
+    }
     if (!effectivePolicy.auto_location_verification || (isCheckedOut && !hasActiveSession)) {
       stopWatcher();
       return;
@@ -425,7 +697,7 @@ export function AttendanceLocationProvider({
           if (cancelled) return;
           setPermission(permStatus.state as LocationPermissionStatus);
           if (permStatus.state === "granted") {
-            startWatcher();
+            startWatcher(false);
           } else {
             setMachine((prev) => ({
               ...prev,
@@ -436,7 +708,7 @@ export function AttendanceLocationProvider({
           permStatus.onchange = () => {
             if (!permStatus) return;
             setPermission(permStatus.state as LocationPermissionStatus);
-            if (permStatus.state === "granted") startWatcher();
+            if (permStatus.state === "granted") startWatcher(true);
             else stopWatcher();
           };
           return;
@@ -444,7 +716,7 @@ export function AttendanceLocationProvider({
           // Fallback if Permissions API is unavailable
         }
       }
-      startWatcher();
+      startWatcher(false);
     };
 
     void init();
@@ -457,13 +729,14 @@ export function AttendanceLocationProvider({
 
   // Visibility, pageshow, and online recovery
   useEffect(() => {
+    if (!isProtectedDashboardRoute()) return;
     const onOnline = () => {
       setIsOnline(true);
       void flushOfflineAttendanceQueue(orgId, effectivePolicy.reset_generation);
       if (permission === "granted" && (!isCheckedOut || hasActiveSession)) {
         navigator.geolocation?.getCurrentPosition(handleObservation, handleGeoError, {
           enableHighAccuracy: true,
-          timeout: 10000,
+          timeout: INITIAL_GPS_TIMEOUT_MS,
           maximumAge: 0,
         });
       }
@@ -475,8 +748,8 @@ export function AttendanceLocationProvider({
       if (visible && permission === "granted" && (!isCheckedOut || hasActiveSession)) {
         navigator.geolocation?.getCurrentPosition(handleObservation, handleGeoError, {
           enableHighAccuracy: true,
-          timeout: 10000,
-          maximumAge: 5000,
+          timeout: INITIAL_GPS_TIMEOUT_MS,
+          maximumAge: 3000,
         });
       }
     };
@@ -502,8 +775,9 @@ export function AttendanceLocationProvider({
   ]);
 
   // 5-Minute Jittered Server Heartbeat + Local GPS Freshness Check (only when checked in & leader tab)
+  // NOTE: Uses latestCoordsRef so frequent local GPS updates NEVER reset the 5-minute heartbeat timer.
   useEffect(() => {
-    if (!hasActiveSession || isCheckedOut || !isLeaderTab) {
+    if (!isProtectedDashboardRoute() || !hasActiveSession || isCheckedOut || !isLeaderTab) {
       setNextHeartbeatAtMs(null);
       return;
     }
@@ -520,12 +794,11 @@ export function AttendanceLocationProvider({
       const ageMs = lastObs ? Date.now() - lastObs : Infinity;
       if (ageMs >= gpsFreshnessMs) {
         setIsStale(true);
-        // Request a local fresh GPS observation without hitting the server
         if (permission === "granted" && document.visibilityState === "visible") {
           navigator.geolocation?.getCurrentPosition(handleObservation, handleGeoError, {
-            enableHighAccuracy: false,
-            timeout: 10000,
-            maximumAge: 10000,
+            enableHighAccuracy: true,
+            timeout: INITIAL_GPS_TIMEOUT_MS,
+            maximumAge: 0,
           });
         }
       }
@@ -571,6 +844,7 @@ export function AttendanceLocationProvider({
           return;
         }
 
+        const coords = latestCoordsRef.current;
         try {
           const res = await fetch("/api/attendance/heartbeat", {
             method: "POST",
@@ -578,9 +852,9 @@ export function AttendanceLocationProvider({
             body: JSON.stringify({
               orgId,
               eventId: crypto.randomUUID(),
-              lat: latestCoords?.lat ?? null,
-              lng: latestCoords?.lng ?? null,
-              accuracy: latestCoords?.accuracy ?? null,
+              lat: coords?.lat ?? null,
+              lng: coords?.lng ?? null,
+              accuracy: coords?.accuracy ?? null,
               candidateState: machineRef.current.candidateState,
               deviceSessionId,
               observedAt: lastObs ? new Date(lastObs).toISOString() : null,
@@ -589,7 +863,6 @@ export function AttendanceLocationProvider({
           if (res.ok) {
             const body = await res.json().catch(() => ({}));
             if (body?.status === "no_open_session") {
-              // Server says session is closed; refresh once so UI syncs
               router.refresh();
               return;
             }
@@ -622,7 +895,6 @@ export function AttendanceLocationProvider({
     effectivePolicy.unverified_warning_seconds,
     orgId,
     deviceSessionId,
-    latestCoords,
     approvedWorkMode,
     permission,
     handleObservation,
@@ -647,22 +919,29 @@ export function AttendanceLocationProvider({
     candidateState: machine.candidateState,
     locationName: machine.lastLocationName,
     nearestOfficeName: machine.nearestOfficeName,
+    assignedOfficeId: resolvedAssignedOffice?.id ?? assignedOfficeId ?? null,
+    assignedOfficeName: resolvedAssignedOffice?.name ?? propAssignedOfficeName ?? machine.nearestOfficeName ?? null,
+    assignedOfficeDistanceMeters,
     lastConfirmedLocation: machine.lastConfirmedLocation,
     confidence: machine.confidence,
     distanceMeters: machine.lastDistanceMeters,
     accuracyMeters: machine.lastAccuracyMeters,
+    effectiveEntryRadiusMeters: effectiveRadii.entry,
+    effectiveExitRadiusMeters: effectiveRadii.exit,
+    effectiveMaxAccuracyMeters: effectiveRadii.accuracy,
     lastVerifiedAtMs: machine.lastFreshObservationAtMs,
     lastServerSyncAtMs,
     nextHeartbeatAtMs,
     syncStatus,
     latestCoords,
     isStale,
+    isRetryingLocation,
     isOnline,
     isPageVisible,
     isLeaderTab,
     deviceSessionId,
     errorMessage,
-    requestLocationNow: startWatcher,
+    requestLocationNow,
   };
 
   return (

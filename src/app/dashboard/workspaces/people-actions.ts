@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/../supabase/server";
 import { createServiceClient } from "@/lib/prolx-os/supabase-admin";
+import { verifyWorkspacePermission } from "@/lib/prolx-os/workspace-permissions";
 import { uploadImage, deleteImage } from "@/app/image-actions";
-import type { Workspace } from "@/lib/prolx-os/workspaces";
+import { workspaceTitles, type Workspace } from "@/lib/prolx-os/workspaces";
 
 export type PeopleDirectoryRow = {
   id: string;
@@ -48,29 +49,113 @@ export type PeopleStats = {
   publicPendingCount: number;
 };
 
-async function requirePeopleAdmin(orgId: string, workspace: string, requireExecutive = false) {
+async function requirePeopleAdmin(orgId: string, _workspace: string, requireExecutive = false) {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "Your session has expired. Sign in again." as const, supabase, user: null };
 
-  const allowedWorkspaces = requireExecutive ? ["executive"] : ["executive", "hr"];
-  if (!allowedWorkspaces.includes(workspace)) {
-    return { error: "You do not have permission for this operation." as const, supabase, user: null };
-  }
-
-  const { data: canAccess, error } = await supabase.rpc("prolx_can", {
-    p_workspace: workspace,
-    p_org: orgId,
-    p_department: null,
-  });
-
-  if (error || !canAccess) {
-    return { error: "Workspace authorization denied." as const, supabase, user: null };
+  const allowedWorkspaces: Workspace[] = requireExecutive ? ["executive"] : ["executive", "hr"];
+  const verification = await verifyWorkspacePermission(orgId, allowedWorkspaces);
+  if (!verification.authorized) {
+    const errMsg: string = requireExecutive
+      ? "Only Super Admin / Executive administrators can manage workspace role grants."
+      : "Workspace authorization denied.";
+    return {
+      error: errMsg,
+      supabase,
+      user: null,
+    };
   }
 
   return { error: null, supabase, user };
+}
+
+async function closeExpiredWorkspaceGrants(
+  admin: ReturnType<typeof createServiceClient>,
+  orgId: string,
+  profileId: string,
+  workspace: Workspace,
+  departmentId: string | null,
+  actorId: string
+) {
+  const nowIso = new Date().toISOString();
+  let query = admin
+    .from("workspace_roles")
+    .update({ revoked_at: nowIso, revoked_by: actorId })
+    .eq("profile_id", profileId)
+    .eq("organization_id", orgId)
+    .eq("workspace", workspace)
+    .is("revoked_at", null)
+    .not("expires_at", "is", null)
+    .lte("expires_at", nowIso);
+
+  if (workspace === "team" && departmentId) {
+    query = query.eq("department_id", departmentId);
+  } else {
+    query = query.is("department_id", null);
+  }
+  await query;
+}
+
+async function notifyWorkspacePermissionChange(
+  admin: ReturnType<typeof createServiceClient>,
+  orgId: string,
+  profileId: string,
+  title: string,
+  body: string
+) {
+  try {
+    await admin.from("prolx_in_app_notifications").insert({
+      organization_id: orgId,
+      profile_id: profileId,
+      title,
+      body,
+      category: "workspace_access",
+      is_read: false,
+    });
+  } catch {
+    // Non-blocking notification insert
+  }
+}
+
+async function ensureActiveWorkspaceRole(
+  admin: ReturnType<typeof createServiceClient>,
+  params: {
+    orgId: string;
+    profileId: string;
+    workspace: Workspace;
+    departmentId: string | null;
+    grantedBy: string;
+  }
+) {
+  const scopedDeptId = params.workspace === "team" ? params.departmentId : null;
+  if (params.workspace === "team" && !scopedDeptId) return;
+
+  await closeExpiredWorkspaceGrants(admin, params.orgId, params.profileId, params.workspace, scopedDeptId, params.grantedBy);
+
+  let dupQuery = admin
+    .from("workspace_roles")
+    .select("id")
+    .eq("profile_id", params.profileId)
+    .eq("organization_id", params.orgId)
+    .eq("workspace", params.workspace)
+    .is("revoked_at", null);
+
+  if (scopedDeptId) dupQuery = dupQuery.eq("department_id", scopedDeptId);
+  else dupQuery = dupQuery.is("department_id", null);
+
+  const { data: existing } = await dupQuery.maybeSingle();
+  if (existing) return;
+
+  await admin.from("workspace_roles").insert({
+    profile_id: params.profileId,
+    organization_id: params.orgId,
+    workspace: params.workspace,
+    department_id: scopedDeptId,
+    granted_by: params.grantedBy,
+  });
 }
 
 async function logPeopleAudit(
@@ -341,16 +426,27 @@ export async function createOrInviteUserAction(input: z.infer<typeof createUserS
     });
   }
 
-  // Assign requested workspaces (excluding duplicate staff when base role already grants staff)
-  const extraWorkspaces = (v.workspaces ?? []).filter((w) => w !== "staff");
-  for (const ws of extraWorkspaces) {
+  // Assign requested workspaces + base-role-implied workspaces (deduplicated)
+  const roleImpliedWorkspaces: Workspace[] =
+    v.role === "hr_manager"
+      ? ["hr"]
+      : v.role === "project_manager"
+        ? ["management"]
+        : v.role === "team_lead"
+          ? ["team"]
+          : [];
+  const requestedWorkspaces = Array.from(
+    new Set<Workspace>([...(v.workspaces ?? []), ...roleImpliedWorkspaces])
+  ).filter((w) => w !== "staff");
+
+  for (const ws of requestedWorkspaces) {
     if (ws === "team" && !v.departmentId) continue;
-    await admin.from("workspace_roles").insert({
-      profile_id: userId,
-      organization_id: v.orgId,
+    await ensureActiveWorkspaceRole(admin, {
+      orgId: v.orgId,
+      profileId: userId,
       workspace: ws,
-      department_id: ws === "team" ? v.departmentId ?? null : null,
-      granted_by: auth.user.id,
+      departmentId: ws === "team" ? v.departmentId ?? null : null,
+      grantedBy: auth.user.id,
     });
   }
 
@@ -359,8 +455,10 @@ export async function createOrInviteUserAction(input: z.infer<typeof createUserS
     role: v.role,
     status,
     employee_code: empCode,
+    workspaces: requestedWorkspaces,
   });
 
+  revalidatePath("/dashboard", "layout");
   revalidatePath("/dashboard/workspaces");
   return { success: v.mode === "invite" ? `Invitation sent to ${normalizedEmail}.` : `Account created for ${v.fullName} (${empCode ?? "Client"}).`, userId };
 }
@@ -649,18 +747,39 @@ export async function grantOrRevokeWorkspaceAction(params: {
 
   if (params.action === "grant") {
     if (!params.targetWorkspace) return { error: "Select a workspace role to grant." };
-    if (params.targetWorkspace === "team" && !params.departmentId) {
+    const scopedDeptId = params.targetWorkspace === "team" ? params.departmentId ?? null : null;
+    if (params.targetWorkspace === "team" && !scopedDeptId) {
       return { error: "Department Head / Team Lead access requires selecting a department." };
     }
 
     const admin = createServiceClient();
-    const { data: target } = await admin.from("profiles").select("status, role").eq("id", params.profileId).single();
+    const { data: target } = await admin
+      .from("profiles")
+      .select("status, role, full_name")
+      .eq("id", params.profileId)
+      .single();
     if (!target || target.status !== "active") {
       return { error: "Only active accounts can be granted workspace roles." };
     }
     if (target.role === "client") {
       return { error: "Client accounts cannot be granted internal staff workspaces." };
     }
+
+    if (scopedDeptId) {
+      const { data: dept } = await admin
+        .from("departments")
+        .select("id, organization_id")
+        .eq("id", scopedDeptId)
+        .eq("organization_id", params.orgId)
+        .is("archived_at", null)
+        .maybeSingle();
+      if (!dept) {
+        return { error: "Selected department is invalid or archived for this organization." };
+      }
+    }
+
+    // Automatically close any expired grants so re-granting never collides with unique index workspace_roles_current
+    await closeExpiredWorkspaceGrants(admin, params.orgId, params.profileId, params.targetWorkspace, scopedDeptId, auth.user.id);
 
     // Prevent duplicate equivalent active grant
     let dupQuery = admin
@@ -671,8 +790,8 @@ export async function grantOrRevokeWorkspaceAction(params: {
       .eq("workspace", params.targetWorkspace)
       .is("revoked_at", null);
 
-    if (params.targetWorkspace === "team" && params.departmentId) {
-      dupQuery = dupQuery.eq("department_id", params.departmentId);
+    if (scopedDeptId) {
+      dupQuery = dupQuery.eq("department_id", scopedDeptId);
     } else {
       dupQuery = dupQuery.is("department_id", null);
     }
@@ -686,7 +805,7 @@ export async function grantOrRevokeWorkspaceAction(params: {
       profile_id: params.profileId,
       organization_id: params.orgId,
       workspace: params.targetWorkspace,
-      department_id: params.targetWorkspace === "team" ? params.departmentId ?? null : null,
+      department_id: scopedDeptId,
       expires_at: params.expiresAt ? new Date(`${params.expiresAt}T23:59:59Z`).toISOString() : null,
       granted_by: auth.user.id,
     });
@@ -694,21 +813,98 @@ export async function grantOrRevokeWorkspaceAction(params: {
 
     await logPeopleAudit(params.orgId, auth.user.id, params.workspace, "workspace_granted", "profiles", params.profileId, {
       workspace: params.targetWorkspace,
-      department_id: params.departmentId ?? null,
+      department_id: scopedDeptId,
       expires_at: params.expiresAt ?? null,
     });
 
+    await notifyWorkspacePermissionChange(
+      admin,
+      params.orgId,
+      params.profileId,
+      `Workspace Access Granted: ${workspaceTitles[params.targetWorkspace]}`,
+      `You have been granted access to the ${workspaceTitles[params.targetWorkspace]} workspace. Use the workspace switcher to open it.`
+    );
+
+    revalidatePath("/dashboard", "layout");
     revalidatePath("/dashboard/workspaces");
-    return { success: "Workspace access granted." };
+    return { success: `${workspaceTitles[params.targetWorkspace]} workspace access granted.` };
   } else {
     if (!params.grantId) return { error: "Missing grant ID." };
-    const { error } = await auth.supabase.rpc("prolx_revoke_role", {
-      p_org: params.orgId,
-      p_grant: params.grantId,
+    const admin = createServiceClient();
+    const { data: grantRow, error: fetchErr } = await admin
+      .from("workspace_roles")
+      .select("id, profile_id, organization_id, workspace, department_id, revoked_at")
+      .eq("id", params.grantId)
+      .eq("organization_id", params.orgId)
+      .maybeSingle();
+
+    if (fetchErr || !grantRow) {
+      return { error: "Workspace grant record not found." };
+    }
+    if (grantRow.profile_id === auth.user.id && grantRow.workspace === "executive") {
+      return { error: "You cannot revoke your own Executive / Super Admin workspace." };
+    }
+
+    const revokedAt = new Date().toISOString();
+    const { error: revokeErr } = await admin
+      .from("workspace_roles")
+      .update({ revoked_at: revokedAt, revoked_by: auth.user.id })
+      .eq("id", grantRow.id);
+    if (revokeErr) return { error: revokeErr.message };
+
+    // If a legacy base role would otherwise re-derive this same workspace, normalize base role to 'staff'
+    const legacyRoleForWorkspace: Record<string, string> = {
+      hr: "hr_manager",
+      management: "project_manager",
+      team: "team_lead",
+    };
+    const matchingLegacyRole = legacyRoleForWorkspace[grantRow.workspace];
+    if (matchingLegacyRole) {
+      await admin
+        .from("profiles")
+        .update({ role: "staff", updated_at: revokedAt })
+        .eq("id", grantRow.profile_id)
+        .eq("role", matchingLegacyRole);
+    }
+
+    // If department leadership links would otherwise re-derive this workspace, clear matching link cleanly
+    if (grantRow.workspace === "team" && grantRow.department_id) {
+      await admin
+        .from("departments")
+        .update({ head_id: null, updated_at: revokedAt })
+        .eq("id", grantRow.department_id)
+        .eq("head_id", grantRow.profile_id);
+      await admin
+        .from("teams")
+        .update({ lead_id: null })
+        .eq("department_id", grantRow.department_id)
+        .eq("lead_id", grantRow.profile_id);
+    } else if (grantRow.workspace === "management") {
+      await admin
+        .from("departments")
+        .update({ corporate_manager_id: null, updated_at: revokedAt })
+        .eq("organization_id", params.orgId)
+        .eq("corporate_manager_id", grantRow.profile_id);
+    }
+
+    await logPeopleAudit(params.orgId, auth.user.id, params.workspace, "workspace_revoked", "profiles", grantRow.profile_id, {
+      grant_id: grantRow.id,
+      workspace: grantRow.workspace,
+      department_id: grantRow.department_id,
     });
-    if (error) return { error: error.message };
+
+    const label = workspaceTitles[grantRow.workspace as Workspace] ?? grantRow.workspace;
+    await notifyWorkspacePermissionChange(
+      admin,
+      params.orgId,
+      grantRow.profile_id,
+      `Workspace Access Revoked: ${label}`,
+      `Your access to the ${label} workspace has been revoked by administration.`
+    );
+
+    revalidatePath("/dashboard", "layout");
     revalidatePath("/dashboard/workspaces");
-    return { success: "Workspace access revoked." };
+    return { success: `${label} workspace access revoked.` };
   }
 }
 
@@ -746,24 +942,69 @@ export async function bulkAssignPeopleAction(params: {
 
   if (params.action === "workspace") {
     if (!params.targetWorkspace) return { error: "Select a workspace role." };
-    if (params.targetWorkspace === "team" && !params.departmentId) {
+    const scopedDeptId = params.targetWorkspace === "team" ? params.departmentId ?? null : null;
+    if (params.targetWorkspace === "team" && !scopedDeptId) {
       return { error: "Department scope is required for Department Head / Team Lead." };
     }
     let granted = 0;
+    let alreadyHad = 0;
+    let failed = 0;
+    let lastError: string | null = null;
+
     for (const id of params.profileIds) {
       const { data: p } = await admin.from("profiles").select("status, role").eq("id", id).single();
-      if (!p || p.status !== "active" || p.role === "client") continue;
+      if (!p || p.status !== "active" || p.role === "client") {
+        failed++;
+        continue;
+      }
+      await closeExpiredWorkspaceGrants(admin, params.orgId, id, params.targetWorkspace, scopedDeptId, auth.user.id);
+
+      let dupQuery = admin
+        .from("workspace_roles")
+        .select("id")
+        .eq("profile_id", id)
+        .eq("organization_id", params.orgId)
+        .eq("workspace", params.targetWorkspace)
+        .is("revoked_at", null);
+      if (scopedDeptId) dupQuery = dupQuery.eq("department_id", scopedDeptId);
+      else dupQuery = dupQuery.is("department_id", null);
+
+      const { data: existing } = await dupQuery.maybeSingle();
+      if (existing) {
+        alreadyHad++;
+        continue;
+      }
+
       const { error } = await admin.from("workspace_roles").insert({
         profile_id: id,
         organization_id: params.orgId,
         workspace: params.targetWorkspace,
-        department_id: params.targetWorkspace === "team" ? params.departmentId ?? null : null,
+        department_id: scopedDeptId,
         granted_by: auth.user.id,
       });
-      if (!error) granted++;
+      if (error) {
+        failed++;
+        lastError = error.message;
+      } else {
+        granted++;
+        await notifyWorkspacePermissionChange(
+          admin,
+          params.orgId,
+          id,
+          `Workspace Access Granted: ${workspaceTitles[params.targetWorkspace]}`,
+          `You have been granted access to the ${workspaceTitles[params.targetWorkspace]} workspace.`
+        );
+      }
     }
+
+    revalidatePath("/dashboard", "layout");
     revalidatePath("/dashboard/workspaces");
-    return { success: `Granted ${params.targetWorkspace} workspace to ${granted} active employees.` };
+    if (granted === 0 && failed > 0) {
+      return { error: lastError ?? "No selected accounts were eligible for this workspace grant." };
+    }
+    const label = workspaceTitles[params.targetWorkspace];
+    const extra = alreadyHad > 0 ? ` (${alreadyHad} already had access)` : "";
+    return { success: `Granted ${label} workspace to ${granted} active employee(s)${extra}.` };
   }
 
   return { error: "Unsupported bulk action." };
@@ -957,15 +1198,38 @@ export async function manageDepartmentOrTeamAction(params: {
 
   if (params.intent === "create_dept") {
     if (!params.name?.trim()) return { error: "Department name is required." };
-    const { error } = await admin.from("departments").insert({
-      organization_id: params.orgId,
-      name: params.name.trim(),
-      description: params.description?.trim() || null,
-      head_id: params.headId || null,
-      corporate_manager_id: params.corporateManagerId || null,
-      accent_color: params.accentColor || "#008C83",
-    });
+    const { data: created, error } = await admin
+      .from("departments")
+      .insert({
+        organization_id: params.orgId,
+        name: params.name.trim(),
+        description: params.description?.trim() || null,
+        head_id: params.headId || null,
+        corporate_manager_id: params.corporateManagerId || null,
+        accent_color: params.accentColor || "#008C83",
+      })
+      .select("id")
+      .single();
     if (error) return { error: error.message };
+    if (created?.id && params.headId) {
+      await ensureActiveWorkspaceRole(admin, {
+        orgId: params.orgId,
+        profileId: params.headId,
+        workspace: "team",
+        departmentId: created.id,
+        grantedBy: auth.user.id,
+      });
+    }
+    if (params.corporateManagerId) {
+      await ensureActiveWorkspaceRole(admin, {
+        orgId: params.orgId,
+        profileId: params.corporateManagerId,
+        workspace: "management",
+        departmentId: null,
+        grantedBy: auth.user.id,
+      });
+    }
+    revalidatePath("/dashboard", "layout");
     revalidatePath("/dashboard/workspaces");
     return { success: "Department created." };
   }
@@ -984,6 +1248,25 @@ export async function manageDepartmentOrTeamAction(params: {
       .eq("id", params.id)
       .eq("organization_id", params.orgId);
     if (error) return { error: error.message };
+    if (params.headId) {
+      await ensureActiveWorkspaceRole(admin, {
+        orgId: params.orgId,
+        profileId: params.headId,
+        workspace: "team",
+        departmentId: params.id,
+        grantedBy: auth.user.id,
+      });
+    }
+    if (params.corporateManagerId) {
+      await ensureActiveWorkspaceRole(admin, {
+        orgId: params.orgId,
+        profileId: params.corporateManagerId,
+        workspace: "management",
+        departmentId: null,
+        grantedBy: auth.user.id,
+      });
+    }
+    revalidatePath("/dashboard", "layout");
     revalidatePath("/dashboard/workspaces");
     return { success: "Department leadership and details updated." };
   }

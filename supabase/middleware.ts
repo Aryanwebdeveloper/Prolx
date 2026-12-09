@@ -1,11 +1,26 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
+function hasSupabaseAuthCookie(request: NextRequest): boolean {
+  return request.cookies.getAll().some(({ name }) => name.startsWith("sb-"));
+}
+
 export const updateSession = async (request: NextRequest) => {
-  // This `try/catch` block is only here for the interactive tutorial.
-  // Feel free to remove once you have Supabase connected.
+  const isProtectedDashboard = request.nextUrl.pathname.startsWith("/dashboard");
+
+  // Fast-path anonymous public visitors: zero Supabase Auth roundtrips when no session cookie exists.
+  if (!hasSupabaseAuthCookie(request)) {
+    if (isProtectedDashboard) {
+      return NextResponse.redirect(new URL("/sign-in", request.url));
+    }
+    return NextResponse.next({
+      request: {
+        headers: request.headers,
+      },
+    });
+  }
+
   try {
-    // Create an unmodified response
     let response = NextResponse.next({
       request: {
         headers: request.headers,
@@ -26,29 +41,30 @@ export const updateSession = async (request: NextRequest) => {
           setAll(cookiesToSet) {
             for (const { name, value } of cookiesToSet) request.cookies.set(name, value);
             response = NextResponse.next({ request });
-            for (const { name, value, options } of cookiesToSet) response.cookies.set(name, value, options);
+            for (const { name, value, options } of cookiesToSet) {
+              response.cookies.set(name, value, options);
+            }
           },
         },
       }
     );
 
-    // This will refresh session if expired - required for Server Components
-    // https://supabase.com/docs/guides/auth/server-side/nextjs
-    const { data: { user }, error } = await supabase.auth.getUser();
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser();
 
-    // protected routes
-    if (request.nextUrl.pathname.startsWith("/dashboard") && (!user || error)) {
+    if (isProtectedDashboard && (!user || error)) {
       const redirect = NextResponse.redirect(new URL("/sign-in", request.url));
       for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie);
       return redirect;
     }
 
-
     return response;
-  } catch (e) {
-    // If you are here, a Supabase client could not be created!
-    // This is likely because you have not set up environment variables.
-    // Check out http://localhost:3000 for Next Steps.
+  } catch {
+    if (isProtectedDashboard) {
+      return NextResponse.redirect(new URL("/sign-in", request.url));
+    }
     return NextResponse.next({
       request: {
         headers: request.headers,

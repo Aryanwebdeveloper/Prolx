@@ -211,8 +211,8 @@ export function AttendancePolicyAndResetPanel({
           <Field label="Entry geofence (m)" name="entryRadius" type="number" value={String(policy.entry_radius_m ?? 150)} required />
           <Field label="Exit geofence (m)" name="exitRadius" type="number" value={String(policy.exit_radius_m ?? 200)} required />
           <Field label="Max GPS uncertainty (m)" name="gpsAccuracy" type="number" value={String(policy.gps_accuracy_m ?? 50)} required />
-          <Field label="Entry confirmation (sec)" name="entryConfirmSec" type="number" value={String(policy.entry_confirmation_seconds ?? 120)} required />
-          <Field label="Exit confirmation (sec)" name="exitConfirmSec" type="number" value={String(policy.exit_confirmation_seconds ?? 180)} required />
+          <Field label="Entry confirmation (sec)" name="entryConfirmSec" type="number" value={String(policy.entry_confirmation_seconds ?? 10)} required />
+          <Field label="Exit confirmation (sec)" name="exitConfirmSec" type="number" value={String(policy.exit_confirmation_seconds ?? 60)} required />
           <Field label="Heartbeat interval (sec)" name="heartbeatSec" type="number" value={String(policy.heartbeat_interval_seconds ?? 300)} required />
           <Field label="Stale warning (sec)" name="staleSec" type="number" value={String(policy.stale_evidence_seconds ?? 420)} required />
           <Field label="Unverified threshold (sec)" name="unverifiedSec" type="number" value={String(policy.unverified_warning_seconds ?? 600)} required />

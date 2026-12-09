@@ -348,6 +348,7 @@ export default function ProlxNavbar() {
                       <Link
                         key={item.href}
                         href={item.href}
+                        prefetch={false}
                         onClick={closeAll}
                         className="group flex items-start gap-3 rounded-xl p-2.5 transition-colors hover:bg-[#F5F8F8]"
                       >
@@ -450,6 +451,7 @@ export default function ProlxNavbar() {
                         <Link
                           key={item.label}
                           href={item.href}
+                          prefetch={false}
                           onClick={closeAll}
                           className="group flex items-start gap-3 rounded-xl p-2.5 transition-colors hover:bg-[#F5F8F8]"
                         >
@@ -539,6 +541,7 @@ export default function ProlxNavbar() {
                       <Link
                         key={item.href}
                         href={item.href}
+                        prefetch={false}
                         onClick={closeAll}
                         className="group flex items-start gap-2.5 rounded-xl p-2.5 transition-colors hover:bg-[#F5F8F8]"
                       >
@@ -574,6 +577,7 @@ export default function ProlxNavbar() {
                       <Link
                         key={item.href}
                         href={item.href}
+                        prefetch={false}
                         onClick={closeAll}
                         className="group flex items-start gap-2.5 rounded-xl p-2.5 transition-colors hover:bg-[#F5F8F8]"
                       >
@@ -661,6 +665,7 @@ export default function ProlxNavbar() {
                         <Link
                           key={item.href}
                           href={item.href}
+                          prefetch={false}
                           onClick={closeAll}
                           className="rounded-lg px-2.5 py-2 text-sm text-[#101B1D] hover:bg-[#EAF5F3] hover:text-[#007068]"
                         >
@@ -678,6 +683,7 @@ export default function ProlxNavbar() {
                         <Link
                           key={item.href}
                           href={item.href}
+                          prefetch={false}
                           onClick={closeAll}
                           className="rounded-lg px-2.5 py-2 text-sm text-[#101B1D] hover:bg-[#EAF5F3] hover:text-[#007068]"
                         >

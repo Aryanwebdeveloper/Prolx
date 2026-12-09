@@ -29,6 +29,7 @@ import {
   type PeopleStats,
 } from "@/app/dashboard/workspaces/people-actions";
 import { ManageUserDrawer } from "@/components/prolx-os/manage-user-drawer";
+import { WORKSPACE_GRANTS_BROADCAST_CHANNEL } from "@/components/prolx-os/workspace-controls";
 import { EmployeeAvatar, EmptyState, MetricCard, StatusBadge } from "@/components/prolx-os/ui-primitives";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -68,6 +69,7 @@ const PEOPLE_TABS: { id: PeopleTab; label: string }[] = [
 export function PeopleManagement({
   grant,
   currentUserId,
+  canGrantWorkspaces,
   initialRows,
   initialTotalCount,
   initialStats,
@@ -80,6 +82,7 @@ export function PeopleManagement({
 }: {
   grant: WorkspaceGrant;
   currentUserId: string;
+  canGrantWorkspaces?: boolean;
   initialRows: PeopleDirectoryRow[];
   initialTotalCount: number;
   initialStats: PeopleStats | null;
@@ -116,9 +119,22 @@ export function PeopleManagement({
   const [addRole, setAddRole] = useState<"staff" | "hr_manager" | "project_manager" | "team_lead" | "client" | "admin">("staff");
   const [addDeptId, setAddDeptId] = useState(departments[0]?.id ?? "");
   const [addDesignation, setAddDesignation] = useState("");
+  const [addWorkspaces, setAddWorkspaces] = useState<("staff" | "hr" | "management" | "team" | "sales" | "finance" | "executive")[]>([]);
   const [addSaving, setAddSaving] = useState(false);
 
-  const isExecutive = grant.workspace === "executive";
+  const isExecutive = canGrantWorkspaces ?? grant.workspace === "executive";
+
+  function broadcastGrantsSync() {
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        const ch = new BroadcastChannel(WORKSPACE_GRANTS_BROADCAST_CHANNEL);
+        ch.postMessage({ type: "grants_updated", ts: Date.now() });
+        ch.close();
+      } catch {
+        // ignore
+      }
+    }
+  }
 
   const refreshData = useCallback(async () => {
     setLoading(true);
@@ -192,6 +208,7 @@ export function PeopleManagement({
     else {
       toast.success(res.success ?? "Workspace assigned.");
       setSelectedIds([]);
+      broadcastGrantsSync();
       void refreshData();
     }
   }
@@ -236,6 +253,7 @@ export function PeopleManagement({
       role: addRole,
       departmentId: addRole === "client" ? null : addDeptId || null,
       designation: addDesignation || null,
+      workspaces: addRole === "client" ? undefined : addWorkspaces,
     });
     setAddSaving(false);
     if (res.error) {
@@ -247,6 +265,8 @@ export function PeopleManagement({
       setAddEmail("");
       setAddPassword("");
       setAddDesignation("");
+      setAddWorkspaces([]);
+      broadcastGrantsSync();
       void refreshData();
     }
   }
@@ -647,6 +667,7 @@ export function PeopleManagement({
         person={managingPerson}
         grant={grant}
         currentUserId={currentUserId}
+        canGrantWorkspaces={isExecutive}
         departments={departments}
         teams={teams}
         managers={managers}
@@ -731,6 +752,32 @@ export function PeopleManagement({
                 <Label htmlFor="add-desig">Designation</Label>
                 <Input id="add-desig" value={addDesignation} onChange={(e) => setAddDesignation(e.target.value)} placeholder="e.g. Full Stack Developer" className="mt-1" />
               </div>
+              {isExecutive && addRole !== "client" && (
+                <div className="sm:col-span-2 space-y-1.5 rounded-lg border p-3">
+                  <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Additional Authorized Workspaces (Optional)
+                  </Label>
+                  <div className="grid grid-cols-2 gap-1.5 pt-1">
+                    {(["hr", "management", "team", "sales", "finance"] as const).map((ws) => {
+                      const checked = addWorkspaces.includes(ws);
+                      return (
+                        <label key={ws} className="flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs hover:bg-muted/40">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setAddWorkspaces((prev) =>
+                                e.target.checked ? [...prev, ws] : prev.filter((item) => item !== ws)
+                              )
+                            }
+                          />
+                          <span>{workspaceTitles[ws]}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             <DialogFooter>

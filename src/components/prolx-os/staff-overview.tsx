@@ -71,12 +71,14 @@ export function StaffOverview({
   userName,
   overview,
   offices,
+  assignedOfficeId = null,
   unresolvedSessions,
 }: {
   grant: WorkspaceGrant;
   userName: string;
   overview: StaffOverviewPayload;
   offices: OfficeGeofence[];
+  assignedOfficeId?: string | null;
   unresolvedSessions: UnresolvedSessionItem[];
 }) {
   const todayFormatted = new Intl.DateTimeFormat("en-PK", {
@@ -132,6 +134,7 @@ export function StaffOverview({
         today={overview.today}
         openBreak={overview.openBreak}
         offices={offices}
+        assignedOfficeId={assignedOfficeId}
         approvedWorkLocations={overview.approvedWorkLocations}
         policy={overview.policy as any}
         schedule={overview.schedule}

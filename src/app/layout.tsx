@@ -86,6 +86,10 @@ async function detectInitialRegion(): Promise<RegionInfo> {
 
 async function detectInitialAuth(): Promise<boolean> {
   try {
+    const cookieStore = await cookies();
+    const hasAuthCookie = cookieStore.getAll().some((cookie) => cookie.name.startsWith("sb-"));
+    if (!hasAuthCookie) return false;
+
     const supabase = await createClient();
     const {
       data: { user },

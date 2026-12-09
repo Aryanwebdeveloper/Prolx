@@ -14,12 +14,8 @@ import InsightsSection from "@/components/home/insights-section";
 import ConversionHub from "@/components/home/conversion-hub";
 import { JsonLd } from "@/components/brand-layout";
 import { brand, pageMeta } from "@/lib/brand";
-import { publicProjects } from "@/lib/public-content";
+import { getCachedPublicHomepageData } from "@/lib/public-data-cache";
 import { mergeWithCatalog } from "@/lib/solutions-catalog";
-import { getServices } from "./services-actions";
-import { getTeamMembers } from "./team-actions";
-import { getBlogPosts } from "./blog-actions";
-import { getCareerJobs } from "./careers-actions";
 
 export const metadata = pageMeta(
   "/",
@@ -28,19 +24,8 @@ export const metadata = pageMeta(
 );
 
 export default async function Home() {
-  const [projectsRes, servicesRes, teamRes, postsRes, jobsRes] = await Promise.all([
-    publicProjects(),
-    getServices(true),
-    getTeamMembers(true),
-    getBlogPosts({ publishedOnly: true }),
-    getCareerJobs("Open"),
-  ]);
-
-  const projects = projectsRes.data || [];
-  const solutions = mergeWithCatalog(servicesRes.data);
-  const team = (teamRes.data || []).filter((m) => m.full_name?.trim() && m.role?.trim());
-  const posts = postsRes.data || [];
-  const jobs = jobsRes.data || [];
+  const { projects, services, team, posts, jobs } = await getCachedPublicHomepageData();
+  const solutions = mergeWithCatalog(services);
 
   return (
     <>
