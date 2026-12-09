@@ -258,8 +258,8 @@ CREATE OR REPLACE FUNCTION public.prolx_assign_role(
   p_org uuid,
   p_profile uuid,
   p_workspace text,
-  p_department uuid DEFAULT NULL,
-  p_expires_at timestamptz DEFAULT NULL
+  p_department uuid,
+  p_expires timestamptz
 )
 RETURNS uuid
 LANGUAGE plpgsql
@@ -302,7 +302,7 @@ BEGIN
     p_org,
     p_workspace,
     v_scoped_dept,
-    p_expires_at,
+    p_expires,
     auth.uid()
   )
   RETURNING id INTO v_id;
@@ -323,7 +323,7 @@ BEGIN
     'workspace_granted',
     'profiles',
     p_profile::text,
-    jsonb_build_object('workspace', p_workspace, 'department_id', v_scoped_dept, 'expires_at', p_expires_at)
+    jsonb_build_object('workspace', p_workspace, 'department_id', v_scoped_dept, 'expires_at', p_expires)
   );
 
   RETURN v_id;
