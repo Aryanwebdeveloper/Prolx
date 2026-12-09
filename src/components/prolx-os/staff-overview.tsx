@@ -60,6 +60,8 @@ export type StaffOverviewPayload = {
     start_time: string;
     end_time: string;
     schedule_type: string;
+    daily_minutes?: number | null;
+    unpaid_break_minutes?: number | null;
   } | null;
   policy?: Record<string, unknown> | null;
   approvedWorkLocations?: import("@/lib/prolx-os/attendance-types").AuthorizedWorkLocation[];

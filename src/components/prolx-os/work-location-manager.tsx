@@ -36,6 +36,7 @@ import {
   type OfficesManagementBundle,
 } from "@/app/dashboard/workspaces/office-actions";
 import { Choice, Field, labelStatus } from "@/components/prolx-os/records";
+import { LiveLocationMap } from "@/components/prolx-os/live-location-map";
 import { EmptyState, StatusBadge } from "@/components/prolx-os/ui-primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -949,11 +950,18 @@ export function OfficeLocationsManager({
                     </a>
                   </div>
                 </div>
-                <iframe
-                  title="Office location map preview"
-                  src={buildOsmEmbedUrl(parsedLat!, parsedLng!)}
-                  className="h-52 w-full border-0"
-                  loading="lazy"
+                <LiveLocationMap
+                  officeLat={parsedLat!}
+                  officeLng={parsedLng!}
+                  officeName={name.trim() || "Office"}
+                  entryRadiusM={entryRadius || 150}
+                  exitRadiusM={exitRadius || 200}
+                  interactiveOfficePicker
+                  onPickOfficeCoords={(pickedLat, pickedLng) => {
+                    setLatStr(String(pickedLat));
+                    setLngStr(String(pickedLng));
+                  }}
+                  height={240}
                 />
               </div>
             )}

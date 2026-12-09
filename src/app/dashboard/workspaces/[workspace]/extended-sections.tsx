@@ -1,15 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getConversationsAction } from "@/app/dashboard/workspaces/messaging-actions";
 import { getOfficesManagementBundle } from "@/app/dashboard/workspaces/office-actions";
+import { getOrganizationDirectoryBundle } from "@/app/dashboard/workspaces/org-actions";
 import AnnouncementsManagerPanel from "@/components/admin/announcements-manager-panel";
-import { DepartmentsDirectory, type DepartmentSummary } from "@/components/prolx-os/departments-directory";
+import { DepartmentsDirectory } from "@/components/prolx-os/departments-directory";
 import { MessagingCenter } from "@/components/prolx-os/messaging-center";
+import { OrganizationSetupReadiness } from "@/components/prolx-os/org-setup-readiness";
 import { Choice, Field, labelStatus, Panel, Records } from "@/components/prolx-os/records";
-import { StatusBadge } from "@/components/prolx-os/ui-primitives";
+import { ErrorState, StatusBadge } from "@/components/prolx-os/ui-primitives";
 import { WorkCalendar, type CalendarHoliday, type CalendarSchedule } from "@/components/prolx-os/work-calendar";
 import {
   OfficeLocationsManager,
-  OrganizationSetupChecklist,
   type WorkLocationRequestRow,
 } from "@/components/prolx-os/work-location-manager";
 import { WorkspaceForm } from "@/components/prolx-os/workspace-controls";
@@ -48,20 +49,25 @@ export async function renderExtendedSection({
   const managers = ["executive", "management", "team"].includes(workspace);
 
   if (section === "organization") {
-    const [officeBundleRes, teamsRes, schedulesRes, wfhRes, deptsRes, empsRes, projsRes, tasksRes, allTeamsRes, membershipsRes] = await Promise.all([
+    const [officeBundleRes, orgBundleRes, wfhRes] = await Promise.all([
       getOfficesManagementBundle(grant.organization_id),
-      supabase.rpc("prolx_teams", departmentScope),
-      supabase.rpc("prolx_work_schedules", scope),
+      getOrganizationDirectoryBundle(grant.organization_id),
       ["executive", "hr"].includes(workspace)
         ? supabase.rpc("prolx_work_location_requests", scope)
         : Promise.resolve({ data: [], error: null }),
-      supabase.from("departments").select("id, name, code, description, is_primary, icon, accent_color, head_id, corporate_manager_id").eq("organization_id", grant.organization_id).is("archived_at", null).order("is_primary", { ascending: false }).order("name"),
-      supabase.from("employees").select("profile_id, department_id, designation, employment_status, profiles!employees_profile_id_fkey(id, full_name, avatar_url)").eq("organization_id", grant.organization_id),
-      supabase.from("projects").select("id, department_id, status").eq("organization_id", grant.organization_id),
-      supabase.from("tasks").select("id, project_id, status").eq("organization_id", grant.organization_id),
-      supabase.from("teams").select("id, name, department_id, lead_id").eq("organization_id", grant.organization_id).is("archived_at", null).order("name"),
-      supabase.from("team_memberships").select("team_id, profile_id"),
     ]);
+
+    if (orgBundleRes.error || !orgBundleRes.data) {
+      return (
+        <ErrorState
+          title="Organization directory could not be loaded"
+          description={orgBundleRes.error || "Unable to fetch authoritative department and team records."}
+          retryHref={path}
+        />
+      );
+    }
+
+    const orgBundle = orgBundleRes.data;
     const officeBundle = officeBundleRes.data ?? {
       offices: [],
       policyDefaults: {
@@ -78,74 +84,32 @@ export async function renderExtendedSection({
       auditHistory: [],
       reviewReports: [],
     };
-    const offices = officeBundle.offices;
-    const teams = (teamsRes.data ?? []) as { id: string; name: string; department_name: string; lead_name: string | null; member_count: number }[];
-    const schedules = (schedulesRes.data ?? []) as { id: string }[];
     const wfhRequests = (wfhRes.data ?? []) as WorkLocationRequestRow[];
     const canManageOrg = workspace === "executive" || workspace === "hr";
-
-    const empList = (empsRes.data ?? []) as any[];
-    const empNameMap = new Map(empList.map((e) => [e.profile_id, e.profiles?.full_name || "Employee"]));
-    const projList = (projsRes.data ?? []) as any[];
-    const taskList = (tasksRes.data ?? []) as any[];
-    const rawTeams = (allTeamsRes.data ?? []) as any[];
-    const memList = (membershipsRes.data ?? []) as any[];
-
-    const deptSummaries: DepartmentSummary[] = ((deptsRes.data ?? []) as any[]).map((d) => {
-      const dMembers = empList
-        .filter((e) => e.department_id === d.id && e.employment_status === "active")
-        .map((e) => ({
-          id: e.profile_id,
-          full_name: e.profiles?.full_name || "Employee",
-          avatar_url: e.profiles?.avatar_url || null,
-          designation: e.designation || null,
-        }));
-      const dProjIds = new Set(projList.filter((p) => p.department_id === d.id).map((p) => p.id));
-      const dTasks = taskList.filter((t) => dProjIds.has(t.project_id));
-      const dTeams = rawTeams
-        .filter((t) => t.department_id === d.id)
-        .map((t) => ({
-          id: t.id,
-          name: t.name,
-          lead_id: t.lead_id,
-          lead_name: t.lead_id ? empNameMap.get(t.lead_id) ?? null : null,
-          member_count: memList.filter((m) => m.team_id === t.id).length,
-        }));
-      return {
-        id: d.id,
-        name: d.name,
-        code: d.code,
-        description: d.description,
-        is_primary: Boolean(d.is_primary),
-        icon: d.icon,
-        accent_color: d.accent_color,
-        head_id: d.head_id,
-        head_name: d.head_id ? empNameMap.get(d.head_id) ?? null : null,
-        corporate_manager_id: d.corporate_manager_id,
-        corporate_manager_name: d.corporate_manager_id ? empNameMap.get(d.corporate_manager_id) ?? null : null,
-        employee_count: dMembers.length,
-        active_projects: projList.filter((p) => p.department_id === d.id && p.status === "active").length,
-        pending_tasks: dTasks.filter((t) => t.status !== "done").length,
-        completed_tasks: dTasks.filter((t) => t.status === "done").length,
-        members: dMembers,
-        teams: dTeams,
-      };
-    });
+    const flatTeams = orgBundle.departments.flatMap((d) =>
+      d.teams.map((t) => ({
+        id: t.id,
+        name: t.name,
+        department_name: d.name,
+        lead_name: t.lead_name,
+        member_count: t.member_count,
+      }))
+    );
 
     return (
       <>
         <DepartmentsDirectory
           grant={grant}
-          departments={deptSummaries}
-          employees={employeeOptions.map((e) => ({ id: e.value, full_name: e.label }))}
+          departments={orgBundle.departments}
+          employees={orgBundle.employees.map((e) => ({ id: e.id, full_name: e.full_name }))}
+          assignableEmployees={orgBundle.employees}
           canManage={canManageOrg}
         />
-        <OrganizationSetupChecklist
-          departmentsCount={departmentOptions.length}
-          officesCount={offices.length}
-          teamsCount={teams.length}
-          schedulesCount={schedules.length}
-          assignedEmployeesCount={employeeOptions.length}
+        <OrganizationSetupReadiness
+          grant={grant}
+          overallStatus={orgBundle.overallStatus}
+          checks={orgBundle.setupChecks}
+          legacyPreview={orgBundle.legacyConsolidationPreview}
         />
         <OfficeLocationsManager
           grant={grant}
@@ -155,8 +119,8 @@ export async function renderExtendedSection({
         <Records
           title="Teams & reporting structure"
           headers={["Team", "Department", "Team lead", "Members"]}
-          path={path} page={page} hasMore={false} error={!!teamsRes.error} exportFilename="teams"
-          rows={teams.map((t) => ({ id: t.id, cells: [t.name, t.department_name, t.lead_name, t.member_count] }))}
+          path={path} page={page} hasMore={false} error={false} exportFilename="teams"
+          rows={flatTeams.map((t) => ({ id: t.id, cells: [t.name, t.department_name, t.lead_name || "Unassigned", t.member_count] }))}
         />
         {canManageOrg && (
           <Records

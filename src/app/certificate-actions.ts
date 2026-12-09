@@ -3,7 +3,17 @@
 import { createClient } from "../../supabase/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { generateCertificateId } from "@/lib/certificates";
+import { resolveCurrentUserAccess } from "@/lib/prolx-os/workspace-permissions";
 import { revalidatePath } from "next/cache";
+
+async function requireHrOrExecutive() {
+  const access = await resolveCurrentUserAccess();
+  if (!access || access.profile?.status !== "active") return null;
+  const ok =
+    access.isSuperAdmin ||
+    access.grants.some((g) => g.workspace === "executive" || g.workspace === "hr");
+  return ok ? access : null;
+}
 
 // Helper for admin auth actions
 function getAdminClient() {
@@ -28,10 +38,12 @@ export async function getUserProfile(userId: string) {
 }
 
 export async function getAllProfiles() {
-  const supabase = await createClient();
-  const { data, error } = await supabase
+  const access = await requireHrOrExecutive();
+  if (!access) return { data: [], error: { message: "Unauthorized" } };
+  const admin = getAdminClient();
+  const { data, error } = await admin
     .from("profiles")
-    .select("*")
+    .select("id, full_name, email, role, status, avatar_url, created_at")
     .order("created_at", { ascending: false });
   return { data, error };
 }
@@ -118,8 +130,10 @@ export async function adminResetUserPassword(userId: string, newPassword?: strin
 // ====================================================
 
 export async function getAllCertificates() {
-  const supabase = await createClient();
-  const { data, error } = await supabase
+  const access = await requireHrOrExecutive();
+  if (!access) return { data: [], error: { message: "Unauthorized" } };
+  const admin = getAdminClient();
+  const { data, error } = await admin
     .from("certificates")
     .select("*, profiles(full_name, email, role, avatar_url)")
     .order("created_at", { ascending: false });
@@ -157,32 +171,31 @@ export async function createCertificate(payload: {
   category?: string;
   issued_by?: string;
 }) {
-  const supabase = await createClient();
+  const access = await requireHrOrExecutive();
+  if (!access) return { data: null, error: { message: "Unauthorized: HR or Executive access required." }, certId: null };
+
+  const admin = getAdminClient();
   const certId = generateCertificateId();
 
-  const { data, error } = await supabase
+  const { data, error } = await admin
     .from("certificates")
     .insert({
       id: certId,
       status: "active",
-      issued_by: "Prolx Digital Agency",
+      issued_by: "Prolx Limited",
       ...payload,
     })
     .select()
     .single();
 
-  // Log activity
   if (!error) {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      await supabase.from("activity_logs").insert({
-        user_id: user.id,
-        action: "CREATE_CERTIFICATE",
-        target_type: "certificate",
-        target_id: certId,
-        details: { title: payload.title, recipient: payload.recipient_name },
-      });
-    }
+    await admin.from("activity_logs").insert({
+      user_id: access.userId,
+      action: "CREATE_CERTIFICATE",
+      target_type: "certificate",
+      target_id: certId,
+      details: { title: payload.title, recipient: payload.recipient_name },
+    });
   }
 
   revalidatePath("/dashboard");
@@ -199,8 +212,11 @@ export async function updateCertificate(certId: string, payload: {
   status?: "active" | "inactive" | "expired";
   category?: string;
 }) {
-  const supabase = await createClient();
-  const { data, error } = await supabase
+  const access = await requireHrOrExecutive();
+  if (!access) return { data: null, error: { message: "Unauthorized: HR or Executive access required." } };
+
+  const admin = getAdminClient();
+  const { data, error } = await admin
     .from("certificates")
     .update(payload)
     .eq("id", certId)

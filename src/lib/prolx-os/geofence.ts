@@ -230,6 +230,23 @@ export function evaluateGeofence(
         assignedOfficeName: assignedName,
       };
     }
+    // Level 2/3 Adaptive Indoor GPS Verification:
+    // When reported uncertainty is <= 150m AND the entire uncertainty envelope (distance + accuracy)
+    // fits strictly inside the authorized entry radius (e.g. 18m + 129m = 147m <= 150m),
+    // treat as a valid indoor candidate (still subject to multi-sample confirmation in stepGeofenceMachine).
+    // Boundary-overlapping samples (e.g. 109m + 129m = 238m > 150m) remain low_accuracy / unverified.
+    if (obs.accuracyMeters <= 150 && bestDistance + obs.accuracyMeters <= entryRadius) {
+      return {
+        classification: "strong_inside",
+        location: chosen,
+        distanceMeters: Math.round(bestDistance),
+        accuracyMeters: Math.round(obs.accuracyMeters),
+        effectiveEntryRadius: entryRadius,
+        effectiveExitRadius: exitRadius,
+        assignedOfficeDistanceMeters: assignedDistance,
+        assignedOfficeName: assignedName,
+      };
+    }
     return {
       classification: "low_accuracy",
       location: chosen,

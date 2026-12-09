@@ -17,6 +17,12 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { manageDepartmentOrTeamAction } from "@/app/dashboard/workspaces/people-actions";
+import type {
+  AssignableEmployeeOption,
+  AuthoritativeDepartmentSummary,
+  DepartmentTeamSummary,
+} from "@/app/dashboard/workspaces/org-actions";
+import { TeamAssignmentDrawer } from "@/components/prolx-os/team-assignment-drawer";
 import { EmployeeAvatar, EmptyState } from "@/components/prolx-os/ui-primitives";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -26,25 +32,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import type { WorkspaceGrant } from "@/lib/prolx-os/workspaces";
 import { cn } from "@/lib/utils";
 
-export type DepartmentSummary = {
-  id: string;
-  name: string;
-  code: string | null;
-  description: string | null;
-  is_primary: boolean;
-  icon: string | null;
-  accent_color: string | null;
-  head_id: string | null;
-  head_name: string | null;
-  corporate_manager_id: string | null;
-  corporate_manager_name: string | null;
-  employee_count: number;
-  active_projects: number;
-  pending_tasks: number;
-  completed_tasks: number;
-  members: { id: string; full_name: string; avatar_url: string | null; designation: string | null }[];
-  teams: { id: string; name: string; lead_id: string | null; lead_name: string | null; member_count: number }[];
-};
+export type DepartmentSummary = AuthoritativeDepartmentSummary;
 
 const ICON_MAP: Record<string, typeof Building2> = {
   Code2,
@@ -58,17 +46,20 @@ export function DepartmentsDirectory({
   grant,
   departments,
   employees,
+  assignableEmployees = [],
   canManage,
   onMutated,
 }: {
   grant: WorkspaceGrant;
   departments: DepartmentSummary[];
   employees: { id: string; full_name: string }[];
+  assignableEmployees?: AssignableEmployeeOption[];
   canManage: boolean;
   onMutated?: () => void;
 }) {
   const [view, setView] = useState<"cards" | "orgchart">("cards");
   const [selectedDept, setSelectedDept] = useState<DepartmentSummary | null>(null);
+  const [managingTeam, setManagingTeam] = useState<{ team: DepartmentTeamSummary; departmentName: string } | null>(null);
   const [createDeptOpen, setCreateDeptOpen] = useState(false);
   const [editDept, setEditDept] = useState<DepartmentSummary | null>(null);
   const [createTeamDept, setCreateTeamDept] = useState<DepartmentSummary | null>(null);
@@ -346,6 +337,21 @@ export function DepartmentsDirectory({
         </div>
       )}
 
+      {/* Team Member & Lead Assignment Drawer */}
+      <TeamAssignmentDrawer
+        open={Boolean(managingTeam)}
+        onOpenChange={(open) => !open && setManagingTeam(null)}
+        grant={grant}
+        team={managingTeam?.team ?? null}
+        departmentName={managingTeam?.departmentName ?? ""}
+        allTeams={departments.flatMap((d) =>
+          d.teams.map((t) => ({ id: t.id, name: t.name, departmentName: d.name }))
+        )}
+        employees={assignableEmployees}
+        canManage={canManage}
+        onMutated={() => onMutated?.()}
+      />
+
       {/* Department Detail Drawer */}
       <Sheet open={Boolean(selectedDept)} onOpenChange={(open) => !open && setSelectedDept(null)}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
@@ -381,12 +387,21 @@ export function DepartmentsDirectory({
                       <p className="text-xs text-muted-foreground">No teams in this department yet.</p>
                     ) : (
                       selectedDept.teams.map((t) => (
-                        <div key={t.id} className="flex items-center justify-between rounded-xl border p-3 text-xs">
+                        <div key={t.id} className="flex items-center justify-between gap-2 rounded-xl border p-3 text-xs">
                           <div>
                             <p className="font-semibold text-foreground">{t.name}</p>
-                            <p className="text-muted-foreground">Lead: {t.lead_name || "Unassigned"}</p>
+                            <p className="text-muted-foreground">
+                              Lead: {t.lead_name || "Unassigned"} · {t.member_count} member(s)
+                            </p>
                           </div>
-                          <span className="rounded-full bg-muted px-2.5 py-0.5 font-medium">{t.member_count} members</span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setManagingTeam({ team: t, departmentName: selectedDept.name })}
+                          >
+                            {canManage ? "Manage Team" : "View Team"}
+                          </Button>
                         </div>
                       ))
                     )}

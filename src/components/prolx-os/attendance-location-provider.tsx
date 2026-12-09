@@ -40,6 +40,13 @@ import {
   type GeofenceMachineContext,
 } from "@/lib/prolx-os/geofence";
 import {
+  classifyAdaptiveLocation,
+  refineObservationBuffer,
+  type AdaptiveClassification,
+  type RawGpsObservation,
+  type VerificationMethod,
+} from "@/lib/prolx-os/location-refinement";
+import {
   enqueueOfflineAttendance,
   flushOfflineAttendanceQueue,
 } from "@/lib/prolx-os/offline-attendance";
@@ -74,6 +81,11 @@ export type AttendanceLocationSnapshot = {
   nextHeartbeatAtMs: number | null;
   syncStatus: SyncStatusLabel;
   latestCoords: { lat: number; lng: number; accuracy: number } | null;
+  filteredCoords: { lat: number; lng: number } | null;
+  adaptive: AdaptiveClassification | null;
+  verificationMethod: VerificationMethod;
+  officeConfigVersion: number;
+  mobileVerifiedUntilMs: number | null;
   isStale: boolean;
   isRetryingLocation: boolean;
   isOnline: boolean;
@@ -82,6 +94,14 @@ export type AttendanceLocationSnapshot = {
   deviceSessionId: string;
   errorMessage: string | null;
   requestLocationNow: () => void;
+  applyMobileVerification: (details: {
+    lat: number;
+    lng: number;
+    accuracyM: number;
+    distanceM: number;
+    officeName: string;
+    freshnessMinutes?: number;
+  }) => void;
 };
 
 const AttendanceLocationContext = createContext<AttendanceLocationSnapshot | null>(null);
@@ -165,6 +185,11 @@ export function AttendanceLocationProvider({
   const [isLeaderTab, setIsLeaderTab] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [latestCoords, setLatestCoords] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
+  const [filteredCoords, setFilteredCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [adaptive, setAdaptive] = useState<AdaptiveClassification | null>(null);
+  const [officeConfigVersion, setOfficeConfigVersion] = useState<number>(1);
+  const [mobileVerifiedUntilMs, setMobileVerifiedUntilMs] = useState<number | null>(null);
+  const obsBufferRef = useRef<RawGpsObservation[]>([]);
   const [assignedOfficeDistanceMeters, setAssignedOfficeDistanceMeters] = useState<number | null>(null);
   const [effectiveRadii, setEffectiveRadii] = useState(() => ({
     entry: effectivePolicy.entry_radius_m,
@@ -323,9 +348,35 @@ export function AttendanceLocationProvider({
         accuracy: Math.round(obs.accuracyMeters),
       });
 
+      const { nextBuffer, refined } = refineObservationBuffer(obsBufferRef.current, {
+        lat: obs.latitude,
+        lng: obs.longitude,
+        accuracy: obs.accuracyMeters,
+        timestampMs: obs.timestampMs,
+      });
+      obsBufferRef.current = nextBuffer;
+      setFilteredCoords({ lat: refined.filteredLat, lng: refined.filteredLng });
+
       const evaluation = evaluateGeofence(obs, locations, effectivePolicy, {
         assignedOfficeId: resolvedAssignedOffice?.id ?? assignedOfficeId,
       });
+      const adaptiveResult = classifyAdaptiveLocation({
+        distanceMeters: evaluation.distanceMeters ?? 0,
+        reportedAccuracyM: refined.reportedAccuracyM,
+        sampleCount: refined.sampleCount,
+        isConsistent: refined.isConsistent,
+        previouslyConfirmedInside: machineRef.current.confirmedState === "Inside Office",
+        mobileVerifiedActive: Boolean(mobileVerifiedUntilMs && Date.now() < mobileVerifiedUntilMs),
+        policy: {
+          entryRadiusM: evaluation.effectiveEntryRadius,
+          exitRadiusM: evaluation.effectiveExitRadius,
+          standardMaxAccuracyM:
+            evaluation.location?.gps_accuracy_m ??
+            resolvedAssignedOffice?.gps_accuracy_m ??
+            effectivePolicy.gps_accuracy_m,
+        },
+      });
+      setAdaptive(adaptiveResult);
       setAssignedOfficeDistanceMeters(
         evaluation.assignedOfficeDistanceMeters ?? evaluation.distanceMeters
       );
@@ -474,6 +525,7 @@ export function AttendanceLocationProvider({
         effectivePolicy.gps_accuracy_m,
     });
     // Re-evaluate state with updated office coordinates
+    setOfficeConfigVersion((v) => v + 1);
     if (evaluation.classification === "strong_inside" && machineRef.current.confirmedState !== "Inside Office") {
       processObservation({ ...prev, timestampMs: Date.now() });
     } else if (evaluation.classification === "strong_outside" && machineRef.current.confirmedState === "Inside Office") {
@@ -598,8 +650,73 @@ export function AttendanceLocationProvider({
   );
 
   const requestLocationNow = useCallback(() => {
+    if (!isProtectedDashboardRoute()) return;
+    if (isCheckedOut && !hasActiveSession) {
+      // Explicit user-initiated post-checkout diagnostic: single one-shot sample only (never restart continuous monitoring)
+      if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+        setPermission("unsupported");
+        return;
+      }
+      setIsRetryingLocation(true);
+      setErrorMessage(null);
+      navigator.geolocation.getCurrentPosition(handleObservation, handleGeoError, {
+        enableHighAccuracy: true,
+        timeout: INITIAL_GPS_TIMEOUT_MS,
+        maximumAge: 0,
+      });
+      return;
+    }
     startWatcher(true);
-  }, [startWatcher]);
+  }, [isCheckedOut, hasActiveSession, handleObservation, handleGeoError, startWatcher]);
+
+  const applyMobileVerification = useCallback(
+    (details: {
+      lat: number;
+      lng: number;
+      accuracyM: number;
+      distanceM: number;
+      officeName: string;
+      freshnessMinutes?: number;
+    }) => {
+      const freshnessMs = (details.freshnessMinutes ?? 30) * 60_000;
+      const until = Date.now() + freshnessMs;
+      setMobileVerifiedUntilMs(until);
+      setLatestCoords({ lat: details.lat, lng: details.lng, accuracy: Math.round(details.accuracyM) });
+      setFilteredCoords({ lat: details.lat, lng: details.lng });
+      setAssignedOfficeDistanceMeters(Math.round(details.distanceM));
+      setIsStale(false);
+      setErrorMessage(null);
+      setAdaptive(
+        classifyAdaptiveLocation({
+          distanceMeters: details.distanceM,
+          reportedAccuracyM: details.accuracyM,
+          sampleCount: 2,
+          isConsistent: true,
+          mobileVerifiedActive: true,
+          policy: {
+            entryRadiusM: effectiveRadii.entry,
+            exitRadiusM: effectiveRadii.exit,
+            standardMaxAccuracyM: effectiveRadii.accuracy,
+          },
+        })
+      );
+      setMachine((prev) => ({
+        ...prev,
+        confirmedState: "Inside Office",
+        candidateState: "Inside Office",
+        lastLocationName: details.officeName,
+        nearestOfficeName: details.officeName,
+        lastConfirmedLocation: details.officeName,
+        lastDistanceMeters: Math.round(details.distanceM),
+        lastAccuracyMeters: Math.round(details.accuracyM),
+        lastFreshObservationAtMs: Date.now(),
+        confidence: "high",
+      }));
+      setLastServerSyncAtMs(Date.now());
+      router.refresh();
+    },
+    [effectiveRadii, router]
+  );
 
   // Multi-tab leader election + Office configuration invalidation listener via BroadcastChannel
   useEffect(() => {
@@ -934,6 +1051,11 @@ export function AttendanceLocationProvider({
     nextHeartbeatAtMs,
     syncStatus,
     latestCoords,
+    filteredCoords,
+    adaptive,
+    verificationMethod: adaptive?.verificationMethod ?? (mobileVerifiedUntilMs && Date.now() < mobileVerifiedUntilMs ? "mobile_verify" : "none"),
+    officeConfigVersion,
+    mobileVerifiedUntilMs,
     isStale,
     isRetryingLocation,
     isOnline,
@@ -942,6 +1064,7 @@ export function AttendanceLocationProvider({
     deviceSessionId,
     errorMessage,
     requestLocationNow,
+    applyMobileVerification,
   };
 
   return (

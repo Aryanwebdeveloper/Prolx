@@ -155,7 +155,14 @@ export function AttendanceCommandCenter(props: {
   assignedOfficeId?: string | null;
   approvedWorkLocations?: AuthorizedWorkLocation[];
   policy?: Partial<AttendancePolicy30> | null;
-  schedule?: { name: string; start_time: string; end_time: string; schedule_type: string } | null;
+  schedule?: {
+    name: string;
+    start_time: string;
+    end_time: string;
+    schedule_type: string;
+    daily_minutes?: number | null;
+    unpaid_break_minutes?: number | null;
+  } | null;
   unresolvedSessions?: UnresolvedSessionItem[];
   todayApprovedLeaveHours?: number;
 }) {
@@ -215,6 +222,7 @@ function AttendanceCommandCenterInner({
   grant,
   today,
   openBreak,
+  offices,
   policy,
   schedule,
   unresolvedSessions = [],
@@ -226,7 +234,14 @@ function AttendanceCommandCenterInner({
   offices: OfficeGeofence[];
   approvedWorkLocations?: AuthorizedWorkLocation[];
   policy?: Partial<AttendancePolicy30> | null;
-  schedule?: { name: string; start_time: string; end_time: string; schedule_type: string } | null;
+  schedule?: {
+    name: string;
+    start_time: string;
+    end_time: string;
+    schedule_type: string;
+    daily_minutes?: number | null;
+    unpaid_break_minutes?: number | null;
+  } | null;
   unresolvedSessions?: UnresolvedSessionItem[];
   todayApprovedLeaveHours?: number;
 }) {
@@ -286,6 +301,24 @@ function AttendanceCommandCenterInner({
     }
   }, [corrState.success]);
 
+  // Compute authoritative daily working target from schedule (accounting for unpaid break minutes!)
+  const effectiveScheduledMinutes = useMemo(() => {
+    if (schedule?.daily_minutes && schedule.daily_minutes > 0) {
+      return schedule.daily_minutes;
+    }
+    if (schedule?.start_time && schedule?.end_time) {
+      const [sh, sm] = schedule.start_time.split(":").map(Number);
+      const [eh, em] = schedule.end_time.split(":").map(Number);
+      if (Number.isFinite(sh) && Number.isFinite(eh)) {
+        const gross = Math.max(0, eh * 60 + (em || 0) - (sh * 60 + (sm || 0)));
+        const unpaidBreak = schedule.unpaid_break_minutes ?? (gross >= 540 ? 60 : 0);
+        const net = gross - unpaidBreak;
+        if (net > 0) return net;
+      }
+    }
+    return today?.scheduled_minutes ?? 480;
+  }, [schedule, today?.scheduled_minutes]);
+
   // Compute non-overlapping working-hours breakdown
   const breakdown = useMemo(() => {
     const intervals = today?.intervals ?? [];
@@ -300,7 +333,7 @@ function AttendanceCommandCenterInner({
         nowMs,
         intervals,
         breaks,
-        scheduledMinutes: today.scheduled_minutes ?? 480,
+        scheduledMinutes: effectiveScheduledMinutes,
         approvedOvertimeMinutes: today.approved_overtime_minutes ?? 0,
         overtimeThresholdMinutes: policy?.overtime_threshold_minutes ?? 30,
       });
@@ -314,7 +347,7 @@ function AttendanceCommandCenterInner({
       const openBreakMs = isOnBreak && openBreak ? Math.max(0, nowMs - new Date(openBreak.started_at).getTime()) : 0;
       fallbackWorkSec = Math.max(0, Math.floor((nowMs - checkInMs - closedBreakMs - openBreakMs) / 1000));
     }
-    const schedSec = (today?.scheduled_minutes ?? 480) * 60;
+    const schedSec = effectiveScheduledMinutes * 60;
     return {
       totalElapsedSeconds: fallbackWorkSec,
       verifiedOfficePresenceSeconds: (today?.office_presence_minutes ?? 0) * 60 || fallbackWorkSec,
@@ -817,13 +850,11 @@ function AttendanceCommandCenterInner({
         {loc.errorMessage && <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">{loc.errorMessage}</p>}
       </section>
 
-      {/* Employee Location Verification Diagnostic & Office Review Request */}
+      {/* Employee Location Verification Diagnostic, Live Map, Mobile Verify & Review Request */}
       <EmployeeLocationDiagnostic
-        orgId={grant.organization_id}
-        fallbackAssignedOfficeName={today?.assigned_office_name ?? today?.nearest_office_name ?? null}
-        fallbackLastVerifiedIso={today?.last_verified_at ?? null}
-        fallbackDistanceMeters={today?.last_distance_m ?? null}
-        fallbackAccuracyMeters={today?.last_accuracy_m ?? null}
+        grant={grant}
+        offices={offices}
+        activeAttendanceId={today?.id ?? null}
       />
 
       {/* Attendance Correction Side Drawer */}
