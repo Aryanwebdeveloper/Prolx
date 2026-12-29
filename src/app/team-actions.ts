@@ -3,50 +3,29 @@
 import { createClient } from "../../supabase/server";
 import { revalidatePath } from "next/cache";
 
-export async function getTeamMembers(activeOnly = true) {
+export async function getTeamMembers() {
   const supabase = await createClient();
-  let query = supabase
+  if (
+    !(await supabase.auth.getUser()).data.user ||
+    !(await supabase.rpc("is_admin")).data
+  )
+    return { data: null, error: { message: "Administrator required" } };
+  return await supabase
     .from("team_members")
-    .select("*")
-    .order("display_order", { ascending: true })
-    .order("created_at", { ascending: true });
-
-  if (activeOnly) {
-    query = query.eq("is_active", true).neq("is_visible", false);
-  }
-
-  const { data, error } = await query;
-  const safeData = (data ?? [])
-    .filter((m: any) => !activeOnly || !m.publication_status || m.publication_status === "published")
-    .map((m: any) => ({
-      id: m.id,
-      full_name: m.full_name,
-      role: m.show_designation === false ? "" : m.role,
-      department: m.department,
-      experience: m.experience,
-      skills: m.skills,
-      photo_url: m.show_photo === false ? null : m.photo_url,
-      linkedin_url: m.linkedin_url,
-      github_url: m.github_url,
-      portfolio_url: m.portfolio_url ?? null,
-      bio: m.show_bio === false ? null : m.bio,
-      display_order: m.display_order ?? 0,
-      is_active: m.is_active,
-      is_visible: m.is_visible,
-      is_leadership: m.is_leadership ?? (String(m.department || "").trim().toLowerCase() === "leadership"),
-      feature_on_homepage: m.feature_on_homepage ?? true,
-      publication_status: m.publication_status ?? "published",
-    }));
-
-  return { data: safeData, error };
+    .select(
+      "id,full_name,role,department,experience,skills,photo_url,linkedin_url,github_url,bio,display_order,is_active,is_visible,publication_status,feature_on_homepage",
+    )
+    .order("display_order");
 }
 
 export async function createTeamMember(payload: any) {
   const supabase = await createClient();
-  const cleanPayload = {
-    ...payload,
-    is_visible: payload.is_visible ?? payload.is_active ?? true,
-  };
+  if (
+    !(await supabase.auth.getUser()).data.user ||
+    !(await supabase.rpc("is_admin")).data
+  )
+    return { data: null, error: { message: "Administrator required" } };
+  const cleanPayload = payload;
   const { data, error } = await supabase
     .from("team_members")
     .insert(cleanPayload)
@@ -61,10 +40,12 @@ export async function createTeamMember(payload: any) {
 
 export async function updateTeamMember(id: string, payload: any) {
   const supabase = await createClient();
-  const cleanPayload = {
-    ...payload,
-    is_visible: payload.is_visible ?? payload.is_active ?? true,
-  };
+  if (
+    !(await supabase.auth.getUser()).data.user ||
+    !(await supabase.rpc("is_admin")).data
+  )
+    return { data: null, error: { message: "Administrator required" } };
+  const cleanPayload = payload;
   const { data, error } = await supabase
     .from("team_members")
     .update(cleanPayload)
@@ -80,6 +61,11 @@ export async function updateTeamMember(id: string, payload: any) {
 
 export async function deleteTeamMember(id: string) {
   const supabase = await createClient();
+  if (
+    !(await supabase.auth.getUser()).data.user ||
+    !(await supabase.rpc("is_admin")).data
+  )
+    return { error: { message: "Administrator required" } };
   const { error } = await supabase.from("team_members").delete().eq("id", id);
   revalidatePath("/");
   revalidatePath("/about");

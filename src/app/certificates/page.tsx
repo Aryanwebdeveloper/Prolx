@@ -12,7 +12,7 @@ export default function Certificates() {
   return (
     <PublicPage
       section="Credentials"
-      title="Verify a PROLX Certificate"
+      title="Verify a certificate"
       intro="Enter a certificate identification number to confirm the authenticity and current status of a certificate issued by PROLX."
     >
       <CertificatesPage />

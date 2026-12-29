@@ -84,7 +84,7 @@ To exercise any of these rights, please contact us at ${brand.email}.`,
     content: `If you have any questions about this Privacy Policy, please contact us at:
 
 • Email: ${brand.email}
-• Address: PROLX (SMC-PRIVATE) LIMITED, Abbottabad, Pakistan`,
+• Office: ${brand.legal}, ${brand.address}`,
   },
 ];
 

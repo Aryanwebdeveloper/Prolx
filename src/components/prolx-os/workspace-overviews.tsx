@@ -89,7 +89,7 @@ export async function renderWorkspaceOverview({
           <MetricCard label="Active employees" value={employees.length} icon={Users} accent="hr" href={workspacePath(grant, "directory")} />
           <MetricCard label="Pending leave" value={pendingLeave} icon={Calendar} accent="warning" href={workspacePath(grant, "leave")} />
           <MetricCard label="Pending corrections" value={pendingCorr} icon={FileCheck2} accent="attendance" href={workspacePath(grant, "corrections")} />
-          <MetricCard label="Active candidates" value={activeApps} icon={UserPlus} accent="projects" href={workspacePath(grant, "recruitment")} />
+          <MetricCard label="Active candidates" value={activeApps} icon={UserPlus} accent="projects" href={`${workspacePath(grant, "recruitment")}&tab=applications`} />
         </div>
 
         {bundle && <AnalyticsCharts bundle={{ attendanceSummary: bundle.attendanceSummary }} />}
@@ -245,7 +245,7 @@ export async function renderWorkspaceOverview({
   const openTickets = tickets.filter((t) => t.status !== "closed").length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 pb-[env(safe-area-inset-bottom)] [overflow-wrap:anywhere] [&_a]:min-h-11">
       <PageHeader
         title="Client Portal"
         description="Track your active projects, deliverables, invoices, and support requests."
@@ -259,11 +259,11 @@ export async function renderWorkspaceOverview({
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label="Your projects" value={projects.length} icon={FolderKanban} accent="projects" href={workspacePath(grant, "projects")} />
-        <MetricCard label="Invoices" value={invoices.length} icon={Receipt} accent="finance" href={workspacePath(grant, "invoices")} />
-        <MetricCard label="Awaiting payment" value={outstandingCount} icon={CreditCard} accent="warning" href={workspacePath(grant, "invoices")} />
-        <MetricCard label="Open tickets" value={openTickets} icon={LifeBuoy} accent="comms" href={workspacePath(grant, "tickets")} />
+      {(projRes.error||invRes.error||ticketsRes.error)&&<ErrorState title="Some portal information could not load" retryHref={path}/>}<nav aria-label="Next steps" className="flex flex-wrap gap-3 sm:hidden">{outstandingCount>0&&<Link className="rounded-lg bg-primary text-primary-foreground px-3 py-3" href={workspacePath(grant,"invoices")}>Review unpaid invoices</Link>}<Link className="rounded-lg border px-3 py-3" href={workspacePath(grant,"projects")}>View projects</Link><Link className="rounded-lg border px-3 py-3" href={workspacePath(grant,"messages")}>Messages</Link></nav><div className="grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4 [&>*]:min-w-0">
+        <MetricCard label="Your projects" value={projRes.error?"—":projects.length} icon={FolderKanban} accent="projects" href={workspacePath(grant, "projects")} />
+        <MetricCard label="Invoices" value={invRes.error?"—":invoices.length} icon={Receipt} accent="finance" href={workspacePath(grant, "invoices")} />
+        <MetricCard label="Awaiting payment" value={invRes.error?"—":outstandingCount} icon={CreditCard} accent="warning" href={workspacePath(grant, "invoices")} />
+        <MetricCard label="Open tickets" value={ticketsRes.error?"—":openTickets} icon={LifeBuoy} accent="comms" href={workspacePath(grant, "tickets")} />
       </div>
 
       {projects.length > 0 && (

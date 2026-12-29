@@ -1,151 +1,155 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { PlusCircle, Edit, Trash2, Save, X } from "lucide-react";
-import { getCareerJobs, createCareerJob, updateCareerJob, deleteCareerJob } from "@/app/careers-actions";
+import { PlusCircle, Users, Archive } from "lucide-react";
+import { getCareerJobs, deleteCareerJob } from "@/app/careers-actions";
+import { saveCmsCareerJobAction } from "@/app/recruitment-actions";
+import { JobFormEditor, type EditableJobRecord } from "@/components/prolx-os/recruitment/job-form-builder";
 
 export default function CareersManagerPanel() {
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState({
-    title: "", department: "", location: "", type: "", 
-    requirements: "", description: "", status: "Open"
-  });
+  const [loadError, setLoadError] = useState<string>("");
+  const [showEditor, setShowEditor] = useState(false);
+  const [editorTab, setEditorTab] = useState<"details" | "form" | "preview" | "applications">("details");
+  const [editingJob, setEditingJob] = useState<EditableJobRecord | null>(null);
 
   const loadData = async () => {
     setLoading(true);
-    const { data } = await getCareerJobs();
-    setItems(data || []);
+    setLoadError("");
+    const { data, error } = await getCareerJobs();
+    if (error) {
+      setLoadError(error.message || "Unable to load career vacancies.");
+    } else {
+      setItems(data || []);
+    }
     setLoading(false);
   };
 
-  useEffect(() => { loadData(); }, []);
-
-  const handleEdit = (item: any) => {
-    setForm({
-      title: item.title, department: item.department || "", location: item.location || "",
-      type: item.type || "", requirements: item.requirements || "",
-      description: item.description || "", status: item.status
-    });
-    setEditingId(item.id);
-    setShowForm(true);
-  };
-
-  const handleDelete = async (id: string) => {
-    if (!confirm("Delete this job listing?")) return;
-    await deleteCareerJob(id);
+  useEffect(() => {
     loadData();
-  };
+  }, []);
 
-  const handleSave = async () => {
-    if (editingId) {
-      await updateCareerJob(editingId, form);
+  function openEditor(item: any | null, tab: "details" | "form" | "preview" = "details") {
+    if (!item) {
+      setEditingJob(null);
     } else {
-      await createCareerJob(form);
+      setEditingJob({
+        id: item.id,
+        title: item.title || "",
+        type: item.type || "Full-time",
+        department: item.department || "",
+        location: item.location || "",
+        compensation_type: item.compensation_type || "negotiable",
+        workplace_type: item.workplace_type || "on_site",
+        description: item.description || "",
+        responsibilities: item.responsibilities || "",
+        requirements: Array.isArray(item.requirements)
+          ? item.requirements.join("\n")
+          : item.requirements || "",
+        application_deadline: item.application_deadline
+          ? String(item.application_deadline).slice(0, 10)
+          : "",
+        status: item.status || "Open",
+        rating_scale_max: item.rating_scale_max === 6 ? 6 : 5,
+        application_form_config: item.application_form_config ?? null,
+        application_form_version: item.application_form_version ?? 1,
+      });
     }
-    setShowForm(false);
-    setEditingId(null);
-    setForm({
-      title: "", department: "", location: "", type: "", 
-      requirements: "", description: "", status: "Open"
-    });
+    setEditorTab(tab);
+    setShowEditor(true);
+  }
+
+  const handleArchive = async (id: string) => {
+    if (!confirm("Archive this job listing? Existing application history will be preserved.")) return;
+    await deleteCareerJob(id);
     loadData();
   };
 
   return (
     <div className="space-y-6">
       <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-2">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="font-bold text-[#0F172A] text-xl" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>
-              Careers Manager
-            </h2>
-            <p className="text-sm text-[#64748B] mt-1">Post and manage job openings.</p>
+            <h2 className="font-bold text-[#0F172A] text-xl">Careers Manager</h2>
+            <p className="text-sm text-[#64748B] mt-1">
+              Manage job openings and customize application form fields. Review submissions in{" "}
+              <a
+                href="/dashboard/workspaces/executive?section=recruitment&tab=applications"
+                className="font-semibold text-[#0D9488] underline"
+              >
+                Recruitment → Applications
+              </a>
+              .
+            </p>
           </div>
           <button
-            onClick={() => {
-              setEditingId(null);
-              setForm({ title: "", department: "", location: "", type: "", requirements: "", description: "", status: "Open" });
-              setShowForm(!showForm);
-            }}
-            className="flex items-center gap-2 px-4 py-2 bg-[#0D9488] hover:bg-[#0F766E] text-white text-sm font-semibold rounded-xl transition-all"
+            type="button"
+            onClick={() => openEditor(null, "details")}
+            className="flex items-center gap-2 px-4 py-2.5 bg-[#0D9488] hover:bg-[#0F766E] text-white text-sm font-semibold rounded-xl transition-all"
           >
-            {showForm ? <X size={16} /> : <PlusCircle size={16} />}
-            {showForm ? "Cancel" : "Add Job"}
+            <PlusCircle size={16} />
+            Add Job
           </button>
         </div>
       </div>
 
-      {showForm && (
-        <div className="bg-white rounded-2xl border border-[#CCFBF1] p-6 border-l-4 border-l-[#0D9488]">
-          <h3 className="font-bold text-[#0F172A] mb-4" style={{ fontFamily: "'Bricolage Grotesque', sans-serif" }}>
-            {editingId ? "Edit Job" : "Add New Job"}
-          </h3>
-          <div className="grid md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">Job Title</label>
-              <input type="text" value={form.title} onChange={e => setForm({...form, title: e.target.value})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm focus:outline-none focus:border-[#0D9488]" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">Department</label>
-              <select value={form.department} onChange={e => setForm({...form, department: e.target.value})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm text-[#64748B]">
-                <option value="">Select...</option>
-                <option value="Engineering">Engineering</option>
-                <option value="Design">Design</option>
-                <option value="Marketing">Marketing</option>
-                <option value="Operations">Operations</option>
-                <option value="Sales">Sales</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">Location</label>
-              <input type="text" value={form.location} onChange={e => setForm({...form, location: e.target.value})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm focus:outline-none focus:border-[#0D9488]" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">Type</label>
-              <select value={form.type} onChange={e => setForm({...form, type: e.target.value})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm text-[#64748B]">
-                <option value="">Select...</option>
-                <option value="Full-time">Full-time</option>
-                <option value="Part-time">Part-time</option>
-                <option value="Contract">Contract</option>
-                <option value="Internship">Internship</option>
-              </select>
-            </div>
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">Requirements (newline-separated)</label>
-              <textarea rows={3} value={form.requirements} onChange={e => setForm({...form, requirements: e.target.value})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm focus:outline-none focus:border-[#0D9488] resize-none" />
-            </div>
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">Description</label>
-              <textarea rows={4} value={form.description} onChange={e => setForm({...form, description: e.target.value})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm focus:outline-none focus:border-[#0D9488] resize-none" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-[#0F172A] mb-1.5">Status</label>
-              <select value={form.status} onChange={e => setForm({...form, status: e.target.value})} className="w-full px-4 py-3 rounded-xl border border-[#E2E8F0] text-sm text-[#64748B]">
-                <option value="Open">Open</option>
-                <option value="Closed">Closed</option>
-                <option value="Paused">Paused</option>
-              </select>
-            </div>
-          </div>
-          <div className="flex items-center gap-3 mt-6">
-            <button onClick={handleSave} className="flex items-center gap-2 px-6 py-2.5 bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold rounded-xl text-sm transition-all">
-              <Save size={14} /> Save Job
-            </button>
-            <button onClick={() => setShowForm(false)} className="px-4 py-2.5 text-[#64748B] hover:text-[#0F172A] text-sm font-medium">
-              Cancel
-            </button>
-          </div>
+      {loadError && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {loadError}
         </div>
       )}
 
-      {/* Data Table */}
+      {showEditor && (
+        <JobFormEditor
+          key={`${editingJob?.id || "new"}-${editorTab}`}
+          initialJob={editingJob}
+          initialTab={editorTab}
+          otherJobs={items.map((j) => ({
+            id: j.id,
+            title: j.title,
+            application_form_config: j.application_form_config ?? null,
+          }))}
+          onSave={async ({ job, formConfig, formTouched, expectedFormVersion }) => {
+            const res = await saveCmsCareerJobAction({
+              id: job.id,
+              title: job.title,
+              type: job.type,
+              department: job.department,
+              location: job.location,
+              compensation_type: job.compensation_type,
+              workplace_type: job.workplace_type,
+              description: job.description,
+              responsibilities: job.responsibilities,
+              requirements: job.requirements,
+              application_deadline: job.application_deadline
+                ? new Date(`${job.application_deadline}T23:59:59+05:00`).toISOString()
+                : null,
+              status: job.status,
+              rating_scale_max: job.rating_scale_max,
+              application_form_config: formConfig,
+              formTouched,
+              expectedFormVersion,
+            });
+            if (!res.ok) {
+              return { ok: false, error: res.error || "Unable to save vacancy." };
+            }
+            setShowEditor(false);
+            setEditingJob(null);
+            await loadData();
+            return { ok: true };
+          }}
+          onCancel={() => {
+            setShowEditor(false);
+            setEditingJob(null);
+          }}
+        />
+      )}
+
       <div className="bg-white rounded-2xl border border-[#E2E8F0] overflow-hidden">
         <div className="overflow-x-auto">
           {loading ? (
-             <div className="p-8 text-center text-gray-500">Loading...</div>
+            <div className="p-8 text-center text-gray-500">Loading...</div>
           ) : (
             <table className="w-full text-sm">
               <thead>
@@ -153,29 +157,69 @@ export default function CareersManagerPanel() {
                   <th className="text-left py-3 px-4 text-xs font-semibold text-[#64748B] uppercase tracking-wider">Position</th>
                   <th className="text-left py-3 px-4 text-xs font-semibold text-[#64748B] uppercase tracking-wider">Department</th>
                   <th className="text-left py-3 px-4 text-xs font-semibold text-[#64748B] uppercase tracking-wider">Location</th>
-                  <th className="text-left py-3 px-4 text-xs font-semibold text-[#64748B] uppercase tracking-wider">Type</th>
                   <th className="text-left py-3 px-4 text-xs font-semibold text-[#64748B] uppercase tracking-wider">Status</th>
                   <th className="text-right py-3 px-4 text-xs font-semibold text-[#64748B] uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((item, i) => (
-                  <tr key={item.id || i} className="border-b border-[#F8FAFC] hover:bg-[#F8FAFC] transition-colors">
-                    <td className="py-3 px-4 text-[#0F172A] font-medium">{item.title}</td>
+                  <tr key={item.id || i} className="border-b border-[#F8FAFC] hover:bg-[#F8FAFC]">
+                    <td className="py-3 px-4 text-[#0F172A] font-medium">
+                      <div>{item.title}</div>
+                      <div className="text-xs text-[#64748B]">{item.type}</div>
+                    </td>
                     <td className="py-3 px-4 text-[#64748B]">{item.department}</td>
                     <td className="py-3 px-4 text-[#64748B]">{item.location}</td>
-                    <td className="py-3 px-4 text-[#64748B]">{item.type}</td>
                     <td className="py-3 px-4 text-[#64748B]">{item.status}</td>
                     <td className="py-3 px-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <button onClick={() => handleEdit(item)} className="p-1.5 rounded-lg hover:bg-[#F0FDFA] text-[#0D9488] transition-colors"><Edit size={14} /></button>
-                        <button onClick={() => handleDelete(item.id)} className="p-1.5 rounded-lg hover:bg-red-50 text-[#EF4444] transition-colors"><Trash2 size={14} /></button>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditor(item, "details")}
+                          className="rounded-lg border px-2.5 py-1.5 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                        >
+                          Edit job
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditor(item, "form")}
+                          className="rounded-lg border border-[#0D9488]/40 bg-[#F0FDFA] px-2.5 py-1.5 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]"
+                        >
+                          Edit application form
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditor(item, "preview")}
+                          className="rounded-lg border px-2.5 py-1.5 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                        >
+                          Preview form
+                        </button>
+                        <a
+                          href={`/dashboard/workspaces/executive?section=recruitment&tab=applications&job=${item.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#0D9488] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0F766E]"
+                        >
+                          <Users size={12} /> View applications
+                        </a>
+                        {item.status !== "Archived" && (
+                          <button
+                            type="button"
+                            onClick={() => handleArchive(item.id)}
+                            aria-label="Archive job"
+                            className="p-1.5 rounded-lg hover:bg-red-50 text-[#EF4444]"
+                          >
+                            <Archive size={14} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
                 ))}
                 {items.length === 0 && (
-                  <tr><td colSpan={6} className="text-center py-6 text-gray-500">No jobs found.</td></tr>
+                  <tr>
+                    <td colSpan={5} className="text-center py-6 text-gray-500">
+                      No jobs found.
+                    </td>
+                  </tr>
                 )}
               </tbody>
             </table>

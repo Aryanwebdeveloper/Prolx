@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { brand } from "@/lib/brand";
 
-export const OFFICIAL_ANNOUNCEMENT_IMG = "/PROLX Official Incorporation Announcement(1).webp";
+export const OFFICIAL_ANNOUNCEMENT_IMG = "/work/incorporation.webp";
 
 export function IncorporationCertificateModal({
   open,
@@ -52,16 +52,21 @@ export function IncorporationCertificateModal({
     >
       <div
         className={`flex flex-col rounded-2xl border border-[#D4E8E1] bg-white shadow-2xl transition-all ${
-          expanded ? "h-[94dvh] w-full max-w-6xl" : "max-h-[92dvh] w-full max-w-3xl"
+          expanded
+            ? "h-[94dvh] w-full max-w-6xl"
+            : "max-h-[92dvh] w-full max-w-3xl"
         }`}
       >
         {/* Modal Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D4E8E1] px-5 py-3.5">
           <div>
             <span className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#007068]">
-              Official Incorporation Announcement &amp; SECP Certificate
+              Certificate of incorporation
             </span>
-            <h3 id="incorporation-modal-title" className="text-sm sm:text-base font-semibold text-[#101B1D]">
+            <h3
+              id="incorporation-modal-title"
+              className="text-sm sm:text-base font-semibold text-[#101B1D]"
+            >
               {brand.legal} · CUIN {brand.cuin}
             </h3>
           </div>
@@ -69,7 +74,9 @@ export function IncorporationCertificateModal({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.max(1, Number((z - 0.35).toFixed(2))))}
+              onClick={() =>
+                setZoom((z) => Math.max(1, Number((z - 0.35).toFixed(2))))
+              }
               disabled={zoom <= 1}
               aria-label="Zoom out"
               className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#D4E8E1] text-[#101B1D] hover:bg-[#F2FAF7] disabled:opacity-40"
@@ -81,7 +88,9 @@ export function IncorporationCertificateModal({
             </span>
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.min(2.4, Number((z + 0.35).toFixed(2))))}
+              onClick={() =>
+                setZoom((z) => Math.min(2.4, Number((z + 0.35).toFixed(2))))
+              }
               disabled={zoom >= 2.4}
               aria-label="Zoom in"
               className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#D4E8E1] text-[#101B1D] hover:bg-[#F2FAF7] disabled:opacity-40"
@@ -101,7 +110,9 @@ export function IncorporationCertificateModal({
             <button
               type="button"
               onClick={() => setExpanded((e) => !e)}
-              aria-label={expanded ? "Restore modal size" : "Expand full preview"}
+              aria-label={
+                expanded ? "Restore modal size" : "Expand full preview"
+              }
               className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#D4E8E1] text-[#101B1D] hover:bg-[#F2FAF7]"
             >
               {expanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
@@ -129,9 +140,9 @@ export function IncorporationCertificateModal({
             >
               <Image
                 src={OFFICIAL_ANNOUNCEMENT_IMG}
-                alt="PROLX Official Incorporation Announcement containing the SECP Certificate of Incorporation for PROLX (SMC-PRIVATE) LIMITED, CUIN 0364906"
+                alt="PROLX SECP Certificate of Incorporation for PROLX (SMC-PRIVATE) LIMITED, CUIN 0364906"
                 width={1254}
-                height={1254}
+                height={1764}
                 quality={90}
                 sizes="(max-width: 768px) 95vw, 900px"
                 className="h-auto w-full block"
@@ -143,8 +154,8 @@ export function IncorporationCertificateModal({
         {/* Modal Footer Actions */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#D4E8E1] bg-white px-5 py-3.5 rounded-b-2xl">
           <p className="text-[11px] text-[#52696B]">
-            Official incorporation announcement containing the SECP Certificate of Incorporation
-            (CUIN {brand.cuin}).
+            Public extract from the SECP Certificate of Incorporation (CUIN{" "}
+            {brand.cuin}).
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <a
@@ -154,7 +165,7 @@ export function IncorporationCertificateModal({
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#007068] px-4 py-2 text-xs font-semibold text-white hover:bg-[#004C48]"
             >
               <ShieldCheck size={14} />
-              Verify Registration
+              SECP lookup
               <ExternalLink size={12} />
             </a>
             <Link
@@ -181,7 +192,7 @@ export default function CorporateCertificateCard() {
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#D4E8E1]">
           <div>
             <span className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#007068]">
-              Official Incorporation Announcement
+              Certificate of incorporation
             </span>
             <h3 className="text-sm font-semibold text-[#101B1D]">
               Certificate of Incorporation Preview
@@ -200,14 +211,14 @@ export default function CorporateCertificateCard() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          aria-label="Open full-size PROLX Official Incorporation Announcement preview"
+          aria-label="Open full-size PROLX Certificate of incorporation preview"
           className="group relative mt-4 block w-full overflow-hidden rounded-xl border border-[#DFE8E7] bg-[#F5F8F8]"
         >
           <Image
             src={OFFICIAL_ANNOUNCEMENT_IMG}
-            alt="PROLX Official Incorporation Announcement containing SECP Certificate of Incorporation"
+            alt="PROLX SECP Certificate of Incorporation"
             width={1254}
-            height={1254}
+            height={1764}
             loading="lazy"
             sizes="(max-width: 1024px) 92vw, 480px"
             className="h-auto w-full object-contain transition-transform duration-300 group-hover:scale-[1.015]"
@@ -215,8 +226,10 @@ export default function CorporateCertificateCard() {
         </button>
       </div>
 
-      <IncorporationCertificateModal open={open} onClose={() => setOpen(false)} />
+      <IncorporationCertificateModal
+        open={open}
+        onClose={() => setOpen(false)}
+      />
     </>
   );
 }
-

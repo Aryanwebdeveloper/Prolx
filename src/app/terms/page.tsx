@@ -108,7 +108,7 @@ For cause termination (material breach): the non-breaching party may terminate i
     content: `For any questions regarding these Terms of Service, please contact us at:
 
 • Email: ${brand.email}
-• Address: PROLX (SMC-PRIVATE) LIMITED, Abbottabad, Pakistan`,
+• Office: ${brand.legal}, ${brand.address}`,
   },
 ];
 

@@ -1,31 +1,60 @@
-import { Suspense } from "react";
+import HomeContent from "@/components/prolx-v5/Home";
 import ProlxNavbar from "@/components/prolx-navbar";
 import ProlxFooter from "@/components/prolx-footer";
-import HeroSection from "@/components/home/hero-section";
-import CorporateTrustStrip from "@/components/home/corporate-trust-strip";
-import ProblemSolutionStory from "@/components/home/problem-solution-story";
-import SolutionsBento from "@/components/home/solutions-bento";
-import SelectedWork from "@/components/home/selected-work";
-import ReviewsSection from "@/components/home/reviews-section";
-import ProcessSection from "@/components/home/process-section";
-import TechEcosystem from "@/components/home/tech-ecosystem";
-import CareersAcademySection from "@/components/home/careers-academy-section";
-import InsightsSection from "@/components/home/insights-section";
-import ConversionHub from "@/components/home/conversion-hub";
 import { JsonLd } from "@/components/brand-layout";
 import { brand, pageMeta } from "@/lib/brand";
-import { getCachedPublicHomepageData } from "@/lib/public-data-cache";
-import { mergeWithCatalog } from "@/lib/solutions-catalog";
+import { publicSettings } from "@/lib/public-settings";
+import { articles, people } from "@/lib/public-directory";
+import { founderReview, publicProjects } from "@/lib/public-content";
 
 export const metadata = pageMeta(
   "/",
-  "Software Development, Products & Business Solutions",
-  "PROLX (SMC-PRIVATE) LIMITED builds custom business software, SaaS platforms, web and mobile applications, and digital solutions."
+  "Websites and software for your business",
+  "Custom software, ecommerce and transport management for teams in Pakistan and abroad.",
 );
 
 export default async function Home() {
-  const { projects, services, team, posts, jobs } = await getCachedPublicHomepageData();
-  const solutions = mergeWithCatalog(services);
+  const [contact, postsRes, peopleRes, projectsRes] = await Promise.all([
+    publicSettings(),
+    articles(),
+    people(),
+    publicProjects(),
+  ]);
+
+  const rawMembers = peopleRes.data || [];
+  const featuredMembers = rawMembers.filter((m) => m.feature_on_homepage);
+  const homeMembers = (featuredMembers.length > 0 ? featuredMembers : rawMembers).map(
+    (m, idx) => ({
+      id: `member-${idx}-${m.full_name}`,
+      full_name: m.full_name,
+      photo_url: m.photo_url,
+      is_active: true,
+      is_visible: true,
+      publication_status: "published",
+    })
+  );
+
+  const projects = projectsRes.data || [];
+  const bakery = projects.find(
+    (p) =>
+      p.slug?.includes("bake") || p.name?.toLowerCase().includes("bake bazaar")
+  );
+  const spectrum = projects.find(
+    (p) =>
+      p.slug?.includes("spectrum") ||
+      p.name?.toLowerCase().includes("spectrum")
+  );
+  const bakeryHref = bakery?.slug
+    ? `/portfolio/${bakery.slug}`
+    : "/portfolio/bake-bazaar-mart";
+  const spectrumHref = spectrum?.slug
+    ? `/portfolio/${spectrum.slug}`
+    : "/portfolio/spectrum-marketers";
+
+  const publishedPosts = (postsRes.data || []).slice(0, 2).map((p) => ({
+    slug: p.slug,
+    title: p.title,
+  }));
 
   return (
     <>
@@ -33,58 +62,16 @@ export default async function Home() {
         Skip to content
       </a>
       <ProlxNavbar />
-      <main id="main">
-        {/* 01 — Interactive Premium Hero */}
-        <HeroSection />
-
-        {/* 02 — Corporate Trust & Authority */}
-        <CorporateTrustStrip />
-
-        {/* 03 — Business Problems & Intelligent Solutions */}
-        <ProblemSolutionStory />
-
-        {/* 04 — Interactive Solutions Bento Grid */}
-        <SolutionsBento solutions={solutions} />
-
-        {/* 05 — Featured Work & Digital Systems (Flagship + 1 Approved Project) */}
-        <SelectedWork projects={projects} featuredOnly />
-
-        {/* 06 — Client Reviews & Project Highlights Marquee */}
-        <Suspense
-          fallback={
-            <section className="border-b border-[#DFE8E7] bg-[#F5F8F8] py-10">
-              <div className="wrap h-44 animate-pulse rounded-2xl bg-white" />
-            </section>
-          }
-        >
-          <ReviewsSection />
-        </Suspense>
-
-        {/* 07 — Consolidated Approach & Development Process */}
-        <ProcessSection />
-
-        {/* 08 — Compact Technology Ecosystem */}
-        <TechEcosystem />
-
-        {/* 09 — Team, Careers & PROLX Academy */}
-        <CareersAcademySection jobs={jobs} team={team} />
-
-        {/* 10 — Insights (Max 3 Articles) */}
-        <InsightsSection posts={posts} />
-
-        {/* 11 — Customer Engagement & Conversion Hub */}
-        <Suspense
-          fallback={
-            <section className="bg-[#004C48] py-20 text-white">
-              <div className="wrap">Loading contact pathways…</div>
-            </section>
-          }
-        >
-          <ConversionHub />
-        </Suspense>
-      </main>
+      <HomeContent
+        members={homeMembers}
+        bakeryHref={bakeryHref}
+        spectrumHref={spectrumHref}
+        posts={publishedPosts}
+        contact={{ email: contact.email, whatsappUrl: contact.whatsappUrl }}
+        showReview={founderReview.approval !== "hidden"}
+        review={founderReview}
+      />
       <ProlxFooter />
-
       <JsonLd
         value={{
           "@context": "https://schema.org",
@@ -100,8 +87,8 @@ export default async function Home() {
               foundingDate: "2026-11-05",
               address: {
                 "@type": "PostalAddress",
-                streetAddress: "Havelian IT Park, near Abbottabad University of Science and Technology",
-                addressLocality: "Abbottabad",
+                streetAddress: "IT Park",
+                addressLocality: "Havelian, Abbottabad",
                 addressCountry: "PK",
               },
             },

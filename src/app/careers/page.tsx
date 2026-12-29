@@ -18,7 +18,7 @@ export default async function CareersPage() {
   return (
     <PublicPage
       section="Careers"
-      title="Build your future with PROLX."
+      title="Open roles and internships"
       intro="Explore open roles and paid internships. Work closely with engineers, designers, and product leaders on real software systems."
     >
       <div className="space-y-12">

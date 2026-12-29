@@ -15,7 +15,7 @@ export default async function Pricing() {
   return (
     <PublicPage
       section="Pricing"
-      title="Transparent scope. Flexible proposals."
+      title="Website packages and custom estimates"
       intro="Compare our published website packages across supported regional currencies. Custom software, SaaS platforms, and enterprise systems are quoted based on your exact requirements."
     >
       <PricingExplorer plans={data || []} />

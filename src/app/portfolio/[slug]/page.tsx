@@ -1,3 +1,5 @@
+import { Chapters } from "@/components/project-stage";
+import { localPreview } from "@/lib/public-directory";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -16,17 +18,112 @@ export async function generateMetadata({ params }: Props) {
     ? pageMeta(
         `/portfolio/${project.slug}`,
         project.name,
-        project.summary || "A PROLX project overview."
+        project.summary || "A PROLX project overview.",
+        project.featured_image_url || undefined,
+        project.name,
       )
     : {};
 }
 
 export default async function CaseStudyPage({ params }: Props) {
   const { slug } = await params;
-  const { project, study, related } = await projectDetail(slug);
+  const result = await projectDetail(slug);
+  if (localPreview && !result.project) notFound();
+  if ("unavailable" in result && !result.project)
+    return (
+      <PublicPage section="Work" title="Project temporarily unavailable">
+        <Link className="vbtn" href="/portfolio">
+          Back to work
+        </Link>
+      </PublicPage>
+    );
+  const { project, study, related } = result;
   if (!project) notFound();
   if (slug !== project.slug) permanentRedirect(`/portfolio/${project.slug}`);
 
+  if (slug === "mitms")
+    return (
+      <PublicPage
+        section="MITMS · France"
+        title="From a transport order to proof of delivery"
+        intro="A dispatcher plans the route. A driver checks the vehicle. The office can see when the delivery is complete."
+      >
+        <div className="case">
+          <p>
+            These MITMS screens show separate examples from the driver and
+            office tools. Select a stage to see the decision it supports.
+          </p>
+          <Chapters />
+          <h2>What counts as proof?</h2>
+          <p>
+            Confirmation of receipt helps the office check a delivery before
+            preparing an invoice.
+          </p>
+          <Link className="vbtn" href="/contact?project=mitms">
+            Discuss a transport system ↗
+          </Link>{" "}
+          <a href="https://wa.me/923300356046" className="text-link">
+            WhatsApp ↗
+          </a>
+        </div>
+      </PublicPage>
+    );
+  if (slug === "bake-bazaar-mart")
+    return (
+      <PublicPage
+        section="Delivered work · Commerce"
+        title="Bake Bazaar Mart"
+        intro="A bakery website built by Prolx. The UI presentation shows how shoppers choose a product and prepare an order."
+      >
+        <div id="design" className="case">
+          <div className="vpair">
+            {[
+              [
+                "/work/bakery-store.webp",
+                "Shop from a phone",
+                "Compare the product cards on a small screen before opening an item.",
+              ],
+              [
+                "/brand/bake08.webp",
+                "Find a product",
+                "Browse the shop by category to narrow the choice.",
+              ],
+              [
+                "/brand/bake04.webp",
+                "Choose a cake",
+                "Use the cake studio presentation to explore custom options.",
+              ],
+              [
+                "/brand/bake02.webp",
+                "Check the order",
+                "Review the items and delivery details before confirming.",
+              ],
+            ].map(([src, title, line]) => (
+              <a key={src} href={src}>
+                <img
+                  loading="lazy"
+                  src={src}
+                  width="800"
+                  height="560"
+                  alt={"Bake Bazaar Mart · " + title}
+                />
+                <h2>{title} ↗</h2>
+                <p>{line}</p>
+              </a>
+            ))}
+          </div>
+          <h2>Handling custom orders</h2>
+          <p>
+            Before promising a pickup, the bakery needs to check capacity and
+            confirm the requested options. The artwork illustrates the buyer’s
+            experience. It does not document an automated kitchen workflow.
+          </p>
+          <Link href="/contact?project=bake-bazaar-mart" className="vbtn">
+            Plan my online store ↗
+          </Link>
+        </div>
+      </PublicPage>
+    );
   const isSpectrum = project.slug.includes("spectrum");
   const isConcept =
     (project.client || "").toLowerCase().includes("concept") ||
@@ -83,7 +180,11 @@ export default async function CaseStudyPage({ params }: Props) {
                 "Delivered Client Project"
               )}
             </span>
-            {[project.category, study?.industry || project.industry, study?.client_name || project.client]
+            {[
+              project.category,
+              study?.industry || project.industry,
+              study?.client_name || project.client,
+            ]
               .filter(Boolean)
               .map((tag) => (
                 <span
@@ -151,7 +252,7 @@ export default async function CaseStudyPage({ params }: Props) {
                       {body}
                     </p>
                   </section>
-                )
+                ),
             )}
 
             {/* Spectrum Marketers Storefront + Backend Operations Desk Gallery */}
@@ -188,22 +289,24 @@ export default async function CaseStudyPage({ params }: Props) {
                 </div>
 
                 {/* Preserved Backend Operations Desk Screenshot */}
-                <figure className="overflow-hidden rounded-2xl border border-[#DFE8E7] bg-white shadow-sm">
-                  <div className="relative aspect-[16/10] w-full bg-[#F5F8F8]">
-                    <Image
-                      src={SPECTRUM_ASSETS.operationsDashboard}
-                      alt="Spectrum Marketers Operations Desk backend inventory and order management dashboard"
-                      fill
-                      loading="lazy"
-                      sizes="(max-width: 1024px) 92vw, 800px"
-                      className="object-cover object-top"
-                    />
-                  </div>
-                  <figcaption className="border-t border-[#DFE8E7] px-4 py-3 text-xs text-[#52696B]">
-                    Backend Operations Desk — order management, inventory, products, payments,
-                    and regional approvals.
-                  </figcaption>
-                </figure>
+                {process.env.PROLX_LOCAL_PREVIEW !== "1" && (
+                  <figure className="overflow-hidden rounded-2xl border border-[#DFE8E7] bg-white shadow-sm">
+                    <div className="relative aspect-[16/10] w-full bg-[#F5F8F8]">
+                      <Image
+                        src={SPECTRUM_ASSETS.operationsDashboard}
+                        alt="Spectrum Marketers Operations Desk backend inventory and order management dashboard"
+                        fill
+                        loading="lazy"
+                        sizes="(max-width: 1024px) 92vw, 800px"
+                        className="object-cover object-top"
+                      />
+                    </div>
+                    <figcaption className="border-t border-[#DFE8E7] px-4 py-3 text-xs text-[#52696B]">
+                      Backend Operations Desk — order management, inventory,
+                      products, payments, and regional approvals.
+                    </figcaption>
+                  </figure>
+                )}
               </section>
             ) : (
               Array.isArray(study?.screenshots) &&
@@ -241,8 +344,16 @@ export default async function CaseStudyPage({ params }: Props) {
               <dl className="facts">
                 {[
                   ["Project", project.name],
-                  ["Engagement", isConcept ? "UI/UX Concept" : "Client Project"],
-                  ["Client", !isConcept ? study?.client_name || project.client : "Internal Concept"],
+                  [
+                    "Engagement",
+                    isConcept ? "UI/UX Concept" : "Client Project",
+                  ],
+                  [
+                    "Client",
+                    !isConcept
+                      ? study?.client_name || project.client
+                      : "Internal Concept",
+                  ],
                   ["Industry", study?.industry || project.industry],
                   ["Category", project.category],
                 ]
@@ -291,18 +402,42 @@ export default async function CaseStudyPage({ params }: Props) {
                     <ArrowUpRight size={15} />
                   </a>
                 )}
-                <Action href="/contact" secondary={Boolean(liveHref)}>
-                  Discuss a Similar Project
+                <Action
+                  href={
+                    isSpectrum
+                      ? "/contact?project=spectrum-marketers"
+                      : "/contact"
+                  }
+                  secondary={Boolean(liveHref)}
+                >
+                  {isSpectrum
+                    ? "Discuss a distribution system"
+                    : "Discuss a Similar Project"}
                 </Action>
               </div>
             </div>
           </aside>
         </div>
 
+        {isSpectrum && (
+          <div className="case">
+            <h2>From catalogue to order desk</h2>
+            <p>
+              Buyers browse the product catalogue and choose items on their
+              phones. Staff can check orders against inventory and prepare
+              invoices.
+            </p>
+            <Link href="/contact?project=spectrum-marketers" className="vbtn">
+              Discuss a distribution system ↗
+            </Link>
+          </div>
+        )}
         {related.length > 0 && (
           <section className="space-y-5 border-t border-[#DFE8E7] pt-10">
             <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-semibold text-[#101B1D]">Related Work</h2>
+              <h2 className="text-2xl font-semibold text-[#101B1D]">
+                Related Work
+              </h2>
               <Link
                 href="/portfolio"
                 className="inline-flex items-center gap-1 text-sm font-semibold text-[#007068] hover:underline"

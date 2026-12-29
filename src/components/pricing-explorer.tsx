@@ -120,7 +120,7 @@ export default function PricingExplorer({ plans }: { plans: PricingPlanRow[] }) 
 
               <div className="mt-7 pt-4">
                 <Link
-                  href="/contact"
+                  href={"/contact?plan="+encodeURIComponent(plan.name)}
                   className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
                     plan.is_recommended
                       ? "bg-[#007068] text-white hover:bg-[#004C48]"

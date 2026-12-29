@@ -171,8 +171,9 @@ export default function TestimonialsCarousel({
   const items = testimonials
     .filter((t) => t.quote?.trim() && t.client_name?.trim())
     .slice(0, 15);
-  const useContinuousMarquee = items.length >= 2 && !reducedMotion && !swipeMode;
-  const isAnimationPaused = paused || hovered || focused || isOffscreen;
+  // V4: Manual navigation only — no continuous autoplay marquee or duplicated quotes.
+  const useContinuousMarquee = false;
+  const isAnimationPaused = true;
 
   const scrollStep = (direction: -1 | 1) => {
     setSwipeMode(true);
@@ -292,22 +293,10 @@ export default function TestimonialsCarousel({
             >
               <ChevronRight size={15} />
             </button>
-            {!reducedMotion && (
-              <button
-                type="button"
-                aria-pressed={paused || swipeMode}
-                aria-label={paused || swipeMode ? "Resume auto-scroll" : "Pause auto-scroll"}
-                onClick={handleTogglePlay}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#DFE8E7] bg-white px-2.5 text-[11px] font-medium text-[#52696B] transition-colors hover:border-[#007068] hover:text-[#007068] focus-visible:outline-2 focus-visible:outline-[#007068]"
-              >
-                {paused || swipeMode ? <Play size={12} /> : <Pause size={12} />}
-                <span>{paused || swipeMode ? "Auto-scroll" : "Pause"}</span>
-              </button>
-            )}
           </div>
 
           <span className="text-[11px] text-[#52696B]">
-            Hover or swipe to browse · {items.length}{" "}
+            Use arrows or swipe to browse · {items.length}{" "}
             {mode === "highlights"
               ? items.length === 1
                 ? "project highlight"

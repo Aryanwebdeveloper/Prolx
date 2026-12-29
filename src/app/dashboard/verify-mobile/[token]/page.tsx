@@ -44,7 +44,7 @@ export default function VerifyMobilePage({
           token: decodeURIComponent(token),
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
-          accuracy: pos.coords.accuracy,
+          accuracy: pos.coords.accuracy, observedAt:new Date(pos.timestamp).toISOString(),
         }),
       });
       const json = await res.json();

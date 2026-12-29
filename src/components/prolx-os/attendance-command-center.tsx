@@ -1,4 +1,5 @@
 "use client";
+import {ShiftActions} from "./shift-actions";
 
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -247,9 +248,7 @@ function AttendanceCommandCenterInner({
 }) {
   const router = useRouter();
   const loc = useAttendanceLocation()!;
-  const [state, formAction, pending] = useActionState(mutateWorkspace, initialState);
   const [corrState, corrAction, corrPending] = useActionState(mutateWorkspace, initialState);
-  const [breakType, setBreakType] = useState<"lunch" | "prayer" | "personal">("lunch");
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [queue, setQueue] = useState<OfflineAttendanceEvent[]>([]);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
@@ -367,31 +366,6 @@ function AttendanceCommandCenterInner({
     };
   }, [today, openBreak, nowMs, isCheckedIn, isOnBreak, policy?.overtime_threshold_minutes]);
 
-  async function queueOffline(eventType: OfflineAttendanceEvent["eventType"]) {
-    setSyncBusy(true);
-    setSyncMessage(null);
-    try {
-      await enqueueOfflineAttendance({
-        id: crypto.randomUUID(),
-        orgId: grant.organization_id,
-        eventType,
-        breakType: eventType === "start_break" ? breakType : null,
-        deviceTimestamp: new Date().toISOString(),
-        latitude: loc.latestCoords?.lat ?? null,
-        longitude: loc.latestCoords?.lng ?? null,
-        accuracyMeters: loc.latestCoords?.accuracy ?? null,
-        deviceSessionId: loc.deviceSessionId,
-        resetGeneration: policy?.reset_generation ?? 2,
-      });
-      await refreshQueue();
-      setSyncMessage("Saved offline. Will sync automatically when reconnected.");
-    } catch {
-      setSyncMessage("Could not save offline event.");
-    } finally {
-      setSyncBusy(false);
-    }
-  }
-
   async function syncOfflineQueue() {
     if (!loc.isOnline || queue.length === 0) return;
     setSyncBusy(true);
@@ -472,33 +446,6 @@ function AttendanceCommandCenterInner({
         </div>
       )}
 
-      {/* One-time Location Permission Prompt / Denied Guidance */}
-      {(loc.permission === "prompt" || loc.permission === "denied") && (
-        <div className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50/70 p-4 text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <Navigation className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
-            <div>
-              <p className="text-sm font-semibold">
-                {loc.permission === "prompt"
-                  ? "Enable automatic location verification"
-                  : "Location permission is blocked in browser settings"}
-              </p>
-              <p className="mt-0.5 text-xs opacity-90">
-                {loc.permission === "prompt"
-                  ? "Allow location access once so Prolx OS can automatically verify your office presence without repeated manual clicks."
-                  : "Enable location access in your browser site settings and click Retry, or submit an attendance correction request."}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <Button type="button" size="sm" onClick={loc.requestLocationNow} className="bg-[#008C83] text-white hover:bg-[#00756E]">
-              <MapPin size={14} className="mr-1.5" aria-hidden="true" />
-              {loc.permission === "prompt" ? "Enable Location" : "Retry Location"}
-            </Button>
-          </div>
-        </div>
-      )}
-
       {/* Main Attendance Command Card */}
       <section className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
@@ -559,159 +506,8 @@ function AttendanceCommandCenterInner({
             </div>
           </div>
 
-          {/* Right: State-aware Action Controls */}
-          <div className="flex flex-col gap-3 sm:items-end">
-            {loc.isOnline ? (
-              <div className="flex flex-wrap items-center gap-2.5">
-                {!isCheckedIn && (
-                  <form action={formAction}>
-                    <input type="hidden" name="org" value={grant.organization_id} />
-                    <input type="hidden" name="workspace" value="staff" />
-                    <input type="hidden" name="intent" value="attendance" />
-                    <input type="hidden" name="id" value={crypto.randomUUID()} />
-                    <input type="hidden" name="status" value="check_in" />
-                    <input type="hidden" name="lat" value={loc.latestCoords?.lat ?? ""} />
-                    <input type="hidden" name="lng" value={loc.latestCoords?.lng ?? ""} />
-                    <input type="hidden" name="accuracy" value={loc.latestCoords?.accuracy ?? ""} />
-                    <input type="hidden" name="deviceSession" value={loc.deviceSessionId} />
-                    <input type="hidden" name="source" value="manual" />
-                    <Button type="submit" disabled={pending} size="lg" className="h-11 bg-[#16A34A] px-6 text-white hover:bg-[#15803D]">
-                      <LogIn size={18} className="mr-2" aria-hidden="true" />
-                      {pending ? "Checking in..." : isCheckedOut ? "Check In Again" : "Check In"}
-                    </Button>
-                  </form>
-                )}
-
-                {isCheckedIn && !isOnBreak && (
-                  <>
-                    <form action={formAction} className="flex items-center gap-2">
-                      <input type="hidden" name="org" value={grant.organization_id} />
-                      <input type="hidden" name="workspace" value="staff" />
-                      <input type="hidden" name="intent" value="attendance" />
-                      <input type="hidden" name="id" value={crypto.randomUUID()} />
-                      <input type="hidden" name="status" value="start_break" />
-                      <input type="hidden" name="lat" value={loc.latestCoords?.lat ?? ""} />
-                      <input type="hidden" name="lng" value={loc.latestCoords?.lng ?? ""} />
-                      <input type="hidden" name="accuracy" value={loc.latestCoords?.accuracy ?? ""} />
-                      <input type="hidden" name="deviceSession" value={loc.deviceSessionId} />
-                      <select
-                        name="breakType"
-                        aria-label="Break type"
-                        value={breakType}
-                        onChange={(e) => setBreakType(e.target.value as "lunch" | "prayer" | "personal")}
-                        className="h-11 rounded-md border bg-background px-2.5 text-sm"
-                      >
-                        <option value="lunch">Lunch break</option>
-                        <option value="prayer">Prayer break</option>
-                        <option value="personal">Personal break</option>
-                      </select>
-                      <Button type="submit" disabled={pending} variant="outline" size="lg" className="h-11">
-                        <Coffee size={17} className="mr-2" aria-hidden="true" />
-                        Start Break
-                      </Button>
-                    </form>
-
-                    <form action={formAction}>
-                      <input type="hidden" name="org" value={grant.organization_id} />
-                      <input type="hidden" name="workspace" value="staff" />
-                      <input type="hidden" name="intent" value="attendance" />
-                      <input type="hidden" name="id" value={crypto.randomUUID()} />
-                      <input type="hidden" name="status" value="check_out" />
-                      <input type="hidden" name="lat" value={loc.latestCoords?.lat ?? ""} />
-                      <input type="hidden" name="lng" value={loc.latestCoords?.lng ?? ""} />
-                      <input type="hidden" name="accuracy" value={loc.latestCoords?.accuracy ?? ""} />
-                      <input type="hidden" name="deviceSession" value={loc.deviceSessionId} />
-                      <Button type="submit" disabled={pending} size="lg" className="h-11 bg-[#DC2626] px-5 text-white hover:bg-[#B91C1C]">
-                        <LogOut size={18} className="mr-2" aria-hidden="true" />
-                        End Shift
-                      </Button>
-                    </form>
-                  </>
-                )}
-
-                {isOnBreak && (
-                  <>
-                    <form action={formAction}>
-                      <input type="hidden" name="org" value={grant.organization_id} />
-                      <input type="hidden" name="workspace" value="staff" />
-                      <input type="hidden" name="intent" value="attendance" />
-                      <input type="hidden" name="id" value={crypto.randomUUID()} />
-                      <input type="hidden" name="status" value="end_break" />
-                      <input type="hidden" name="lat" value={loc.latestCoords?.lat ?? ""} />
-                      <input type="hidden" name="lng" value={loc.latestCoords?.lng ?? ""} />
-                      <input type="hidden" name="accuracy" value={loc.latestCoords?.accuracy ?? ""} />
-                      <input type="hidden" name="deviceSession" value={loc.deviceSessionId} />
-                      <Button type="submit" disabled={pending} size="lg" className="h-11 bg-[#008C83] px-5 text-white hover:bg-[#00756E]">
-                        <Play size={17} className="mr-2" aria-hidden="true" />
-                        End Break
-                      </Button>
-                    </form>
-
-                    <form action={formAction}>
-                      <input type="hidden" name="org" value={grant.organization_id} />
-                      <input type="hidden" name="workspace" value="staff" />
-                      <input type="hidden" name="intent" value="attendance" />
-                      <input type="hidden" name="id" value={crypto.randomUUID()} />
-                      <input type="hidden" name="status" value="check_out" />
-                      <input type="hidden" name="lat" value={loc.latestCoords?.lat ?? ""} />
-                      <input type="hidden" name="lng" value={loc.latestCoords?.lng ?? ""} />
-                      <input type="hidden" name="accuracy" value={loc.latestCoords?.accuracy ?? ""} />
-                      <input type="hidden" name="deviceSession" value={loc.deviceSessionId} />
-                      <Button type="submit" disabled={pending} variant="destructive" size="lg" className="h-11 px-5">
-                        <LogOut size={18} className="mr-2" aria-hidden="true" />
-                        End Shift
-                      </Button>
-                    </form>
-                  </>
-                )}
-              </div>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {!isCheckedIn && (
-                  <Button type="button" disabled={syncBusy} onClick={() => queueOffline("check_in")} className="bg-[#16A34A] text-white">
-                    Queue Check In (Offline)
-                  </Button>
-                )}
-                {isCheckedIn && (
-                  <Button type="button" disabled={syncBusy} variant="destructive" onClick={() => queueOffline("check_out")}>
-                    Queue End Shift (Offline)
-                  </Button>
-                )}
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={() => router.refresh()} className="h-8 text-xs">
-                <RefreshCw size={13} className="mr-1.5 text-[#008C83]" aria-hidden="true" />
-                Refresh Status
-              </Button>
-              {(loc.confirmedState === "GPS Unavailable" ||
-                loc.confirmedState === "Location Unverified" ||
-                loc.confirmedState === "Outside Office — Verification Pending" ||
-                loc.isStale) && (
-                  <Button type="button" variant="ghost" size="sm" onClick={loc.requestLocationNow} className="h-8 text-xs">
-                    <RefreshCw size={13} className="mr-1.5 text-[#008C83]" aria-hidden="true" />
-                    Retry Location
-                  </Button>
-                )}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => openCorrectionFor(today?.date ?? new Date().toISOString().slice(0, 10), today?.check_in ?? null, today?.check_out ?? null)}
-                className="h-8 text-xs"
-              >
-                <FileEdit size={14} className="mr-1.5 text-[#008C83]" aria-hidden="true" />
-                Request Correction
-              </Button>
-              <Button type="button" variant="ghost" size="sm" onClick={() => setPrivacyOpen((v) => !v)} className="h-8 text-xs text-muted-foreground">
-                <Info size={13} className="mr-1" aria-hidden="true" />
-                Privacy
-              </Button>
-            </div>
-          </div>
+          <div><ShiftActions org={grant.organization_id} review={openCorrectionFor}/><Button variant="ghost" onClick={()=>setPrivacyOpen(!privacyOpen)}>Privacy</Button></div>
         </div>
-
         {/* Duration Breakdown Grid */}
         <div className="mt-5 grid grid-cols-2 gap-2.5 border-t pt-4 sm:grid-cols-4 lg:grid-cols-7">
           <div className="rounded-lg bg-muted/40 p-2.5">
@@ -750,19 +546,6 @@ function AttendanceCommandCenterInner({
           </div>
         </div>
 
-        {/* Feedback banners */}
-        {state.error && (
-          <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
-            {state.error}
-          </p>
-        )}
-        {state.success && (
-          <p role="status" className="mt-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
-            <CheckCircle2 size={16} aria-hidden="true" />
-            Attendance updated.
-          </p>
-        )}
-
         {/* Connectivity & Telemetry strip */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -775,7 +558,7 @@ function AttendanceCommandCenterInner({
               ) : (
                 <>
                   <WifiOff size={14} className="text-amber-600" aria-hidden="true" />
-                  <span>Offline — queuing locally</span>
+                  <span>Offline — refresh after reconnecting</span>
                 </>
               )}
             </span>
@@ -840,7 +623,7 @@ function AttendanceCommandCenterInner({
           <div className="mt-3 rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground space-y-1">
             <p className="font-semibold text-foreground">Location Monitoring &amp; Privacy Notice</p>
             <p>
-              Location verification runs only while you are in the authorized attendance workspace during active shifts, and stops automatically on final checkout or sign-out.
+              Location is requested for attendance checks and manual diagnostics.
               Prolx OS stores only minimal verification evidence (office distance, accuracy, and transition timestamps) — never continuous off-duty movement routes.
               Authorized HR and administrators may review attendance intervals, and you can request corrections anytime.
             </p>
@@ -896,18 +679,18 @@ function AttendanceCommandCenterInner({
             <div className="grid grid-cols-2 gap-3">
               <label className="grid gap-1.5 text-sm font-medium">
                 <span>Proposed check-in <span className="text-red-500">*</span></span>
-                <Input name="checkIn" type="time" defaultValue="09:00" required />
+                <Input name="checkIn" type="time" defaultValue={corrOrigIn?new Date(corrOrigIn).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Karachi"}):""} required />
               </label>
               <label className="grid gap-1.5 text-sm font-medium">
                 <span>Proposed check-out</span>
-                <Input name="checkOut" type="time" defaultValue="18:00" />
+                <Input name="checkOut" type="time"  />
               </label>
             </div>
 
             <label className="grid gap-1.5 text-sm font-medium">
               <span>Reason (minimum 10 characters) <span className="text-red-500">*</span></span>
               <Textarea
-                name="reason"
+                name="reason" defaultValue={corrOrigIn?"Attempt or shift start "+corrOrigIn+" — ":""}
                 required
                 minLength={10}
                 maxLength={1000}

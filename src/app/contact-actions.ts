@@ -33,7 +33,7 @@ export async function submitContact(payload: {
 }) {
   // Silent spam drop if honeypot is filled
   if (payload.honeypot && payload.honeypot.trim().length > 0) {
-    return { data: null, error: null };
+    return { data: null, error: {message:"Please leave the website field empty."} };
   }
 
   const name = (payload.name || "").trim();
@@ -173,7 +173,11 @@ export async function getContacts() {
     .from("contacts")
     .select("*")
     .order("created_at", { ascending: false });
-  return { data, error };
+  // Keep legacy job application contacts isolated from the generic sales/contact inbox
+  const filtered = (data ?? []).filter(
+    (row) => !/^Application\s*·\s*/i.test(String(row.service || ""))
+  );
+  return { data: filtered, error };
 }
 
 export async function updateContactStatus(id: string, status: "New" | "Read" | "Replied") {

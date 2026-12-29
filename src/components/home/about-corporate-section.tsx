@@ -29,15 +29,17 @@ export default function AboutCorporateSection() {
               <span className="text-[#007068]">Driven by engineering.</span>
             </h2>
             <p className="mt-4 text-base leading-relaxed text-[#52696B]">
-              PROLX is a software development and technology company focused on building
-              practical digital solutions for businesses. We bring together software engineers,
-              designers and technology professionals to transform business requirements into
-              reliable digital products.
+              PROLX is a software development and technology company focused on
+              building practical digital solutions for businesses. We bring
+              together software engineers, designers and technology
+              professionals to transform business requirements into reliable
+              digital products.
             </p>
             <p className="mt-3 text-sm leading-relaxed text-[#52696B]">
-              Our approach combines thoughtful design, modern development practices and a deep
-              understanding of business operations—from early scoping in Abbottabad to
-              production systems serving teams across Pakistan and internationally.
+              Our approach combines thoughtful design, modern development
+              practices and a deep understanding of business operations—from
+              early scoping in Abbottabad to production systems serving teams
+              across Pakistan and internationally.
             </p>
 
             {/* Key Milestones */}
@@ -60,11 +62,9 @@ export default function AboutCorporateSection() {
                   Workplace &amp; Operations
                 </span>
                 <p className="mt-1.5 text-sm font-semibold text-[#101B1D]">
-                  Havelian IT Park, Abbottabad
+                  {brand.address}
                 </p>
-                <p className="mt-0.5 text-xs text-[#52696B]">
-                  Near Abbottabad University of Science and Technology (provisional office).
-                </p>
+                <p className="mt-0.5 text-xs text-[#52696B]"></p>
               </div>
             </div>
 
@@ -109,11 +109,17 @@ export default function AboutCorporateSection() {
 
               <dl className="mt-4 divide-y divide-[#DFE8E7] text-sm">
                 <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <dt className="text-xs font-medium text-[#52696B]">Legal Entity Name</dt>
-                  <dd className="font-semibold text-[#101B1D]">{brand.legal}</dd>
+                  <dt className="text-xs font-medium text-[#52696B]">
+                    Legal Entity Name
+                  </dt>
+                  <dd className="font-semibold text-[#101B1D]">
+                    {brand.legal}
+                  </dd>
                 </div>
                 <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <dt className="text-xs font-medium text-[#52696B]">Registration Authority</dt>
+                  <dt className="text-xs font-medium text-[#52696B]">
+                    Registration Authority
+                  </dt>
                   <dd className="font-medium text-[#101B1D]">
                     Securities and Exchange Commission of Pakistan
                   </dd>
@@ -127,16 +133,20 @@ export default function AboutCorporateSection() {
                   </dd>
                 </div>
                 <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <dt className="text-xs font-medium text-[#52696B]">Legal Framework</dt>
-                  <dd className="font-medium text-[#101B1D]">{brand.legalFramework}</dd>
+                  <dt className="text-xs font-medium text-[#52696B]">
+                    Legal Framework
+                  </dt>
+                  <dd className="font-medium text-[#101B1D]">
+                    {brand.legalFramework}
+                  </dd>
                 </div>
                 <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <dt className="text-xs font-medium text-[#52696B]">Office Location</dt>
+                  <dt className="text-xs font-medium text-[#52696B]">
+                    Office Location
+                  </dt>
                   <dd className="text-right font-medium text-[#101B1D]">
-                    Havelian IT Park, Abbottabad
-                    <span className="block text-[11px] font-normal text-[#52696B]">
-                      (Provisional address)
-                    </span>
+                    {brand.address}
+                    <span className="block text-[11px] font-normal text-[#52696B]"></span>
                   </dd>
                 </div>
               </dl>
@@ -167,8 +177,10 @@ export default function AboutCorporateSection() {
         </div>
       </div>
 
-      <IncorporationCertificateModal open={previewOpen} onClose={() => setPreviewOpen(false)} />
+      <IncorporationCertificateModal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+      />
     </section>
   );
 }
-

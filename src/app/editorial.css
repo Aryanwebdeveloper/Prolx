@@ -1,0 +1,600 @@
+body:has(.vnav) {
+  --ink: #101c1c;
+  --teal: #006f68;
+  --line: #dce6e2;
+  --mist: #eaf5f1;
+  background: #fafbf9;
+  color: var(--ink);
+}
+.vw,
+.vnav ~ main .wrap {
+  width: min(1240px, 100% - 80px);
+  margin-inline: auto;
+}
+.vnav {
+  border-bottom: 1px solid var(--line);
+  background: #fafbf9;
+  font-weight: 550;
+  font-size: 15px;
+}
+.vnav > .vw,
+.vnav nav,
+.vlinks,
+.vtitle,
+figcaption,
+.vnav button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+}
+.vnav > .vw {
+  height: 82px;
+}
+.vnav button,
+.vnav dialog:not([open]) {
+  display: none;
+}
+.vnav dialog {
+  position: fixed;
+  margin: 0;
+  max-width: none;
+  width: 100%;
+  max-height: 95dvh;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  color: inherit;
+}
+.vnav dialog::backdrop {
+  background: #102b2980;
+}
+.vnav dialog a,
+.vnav summary {
+  display: block;
+  line-height: 49px;
+  border-top: 1px solid var(--line);
+  text-transform: capitalize;
+}
+.vnav dialog button {
+  margin-left: auto;
+  height: 60px;
+}
+.vnav a,
+.vlinks a,
+.vtitle a,
+.feedback :is(button, a),
+.vfoot a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  transition:
+    color 0.2s,
+    background 0.2s;
+}
+.vnav a:hover,
+.vfoot a:hover,
+.vrow:hover,
+.vtitle a,
+.feedback :is(button, a),
+.editorial strong,
+.editorial em,
+.steps small {
+  color: var(--teal);
+  font-style: normal;
+}
+a.vbtn,
+.vnav ~ main .action:not(.secondary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #006f68;
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+  min-height: 48px;
+  padding: 0 21px;
+  border-radius: 11px;
+  transition: background 0.2s;
+}
+a.vbtn:hover,
+.vnav ~ main .action:not(.secondary):hover {
+  background: #004f49;
+  color: white;
+}
+.vhero {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: 3%;
+  align-items: center;
+  padding: 76px 0 86px;
+}
+.editorial h1,
+.vnav ~ main .page-head h1 {
+  font-size: clamp(42px, 4.65vw, 68px);
+  line-height: 1.04;
+  letter-spacing: -0.055em;
+  font-weight: 620;
+  text-wrap: balance;
+}
+.editorial p,
+.case p,
+.vnav ~ main .page-head p {
+  font-size: clamp(16px, 1.32vw, 19px);
+  line-height: 1.58;
+  color: #465e5c;
+  max-width: 62ch;
+}
+.vhero p {
+  margin: 24px 0 30px;
+  max-width: 41ch;
+}
+.vlinks {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  font-weight: 560;
+  font-size: 15px;
+}
+.desk {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.31;
+  overflow: hidden;
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse 55% 10% at 50% 88%, #12383155, transparent),
+    linear-gradient(164deg, #cadfd9, #edf6ef 48%, #c1d8d2 77%, #e9f2eb);
+}
+.brandArc {
+  position: absolute;
+  width: 89%;
+  top: -11%;
+  transform: rotate(-5deg) scaleX(1.07);
+  filter: drop-shadow(5px 12px 9px #14373044);
+}
+.desk picture {
+  width: 78%;
+  position: relative;
+  border-radius: 3%;
+  overflow: hidden;
+  box-shadow: 0 20px 26px -8px #17373265;
+  transform: translateY(4%);
+}
+.desk img {
+  width: 100%;
+  height: auto;
+}
+.vhero figcaption {
+  margin-top: 12px;
+  color: #405755;
+  gap: 4px;
+  font-size: 14px;
+}
+.band,
+.closing,
+.feedback {
+  padding-block: 88px;
+  border-top: 1px solid var(--line);
+}
+.editorial h2,
+.case h2,
+.feedback h2 {
+  font-size: clamp(28px, 3.2vw, 46px);
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1.12;
+}
+.vtitle,
+.steps {
+  margin-bottom: 34px;
+}
+.vpair,
+.steps,
+.vfoot > .vw {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+}
+.vpair > a > img,
+.vpair .workflow {
+  width: 100%;
+  aspect-ratio: 1.5;
+  object-fit: cover;
+  object-position: top;
+  border-radius: 14px;
+}
+.workflow {
+  background: #e0f1eb;
+  color: #005650;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 18px;
+  border-radius: 14px;
+  padding: 22px;
+  text-align: center;
+}
+.workflow small,
+.steps small {
+  font-size: 14px;
+  font-weight: 600;
+}
+.workflow svg {
+  margin: 20px auto;
+}
+.workflow b {
+  display: block;
+  font-size: clamp(19px, 2vw, 30px);
+  letter-spacing: -0.03em;
+}
+.workflow button {
+  padding: 10px;
+  border-radius: 10px;
+  min-height: 44px;
+}
+.workflow button[aria-pressed="true"] {
+  background: #006f68;
+  color: white;
+}
+.case {
+  max-width: 850px;
+  margin: auto;
+}
+.case > * {
+  margin-bottom: 24px;
+}
+.editorial h3 {
+  font-size: clamp(22px, 2vw, 29px);
+  letter-spacing: -0.035em;
+  font-weight: 590;
+  line-height: 1.2;
+}
+.vpair h3,
+.steps h3 {
+  margin-top: 24px;
+}
+.vpair p,
+.steps p {
+  margin: 10px 0 18px;
+}
+.vrow {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 4fr 6fr auto;
+  gap: 20px;
+  padding: 26px 0;
+  border-top: 1px solid var(--line);
+}
+.feedback {
+  background: #eaf5f1;
+  padding-inline: max(calc(50% - 490px), 6%);
+}
+.feedback h2 {
+  font-size: 22px;
+  margin-bottom: 8px;
+}
+.feedback blockquote {
+  margin: 24px 0;
+  font-size: clamp(23px, 2.45vw, 36px);
+  letter-spacing: -0.03em;
+  line-height: 1.34;
+}
+.feedback button {
+  margin-right: 24px;
+  text-decoration: underline;
+}
+.steps {
+  grid-template-columns: repeat(3, 1fr);
+  margin: 42px 0 0;
+}
+.closing {
+  background: #102c2b;
+  color: white;
+}
+.closing .vlinks {
+  margin-top: 30px;
+}
+.closing .vbtn {
+  background: #eaf5f1;
+  color: #004f49;
+}
+.vfoot > .vw {
+  padding: 60px 0;
+  grid-template-columns: 2fr repeat(3, 1fr);
+}
+.vfoot {
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+.vfoot a {
+  display: flex;
+  text-transform: capitalize;
+}
+.vfoot a[href^="mailto"] {
+  text-transform: none;
+}
+.vfoot strong {
+  display: block;
+  margin-bottom: 12px;
+}
+.vnav ~ main .page-head {
+  background: none;
+  padding-block: 60px 38px;
+}
+.vnav ~ main .page-head h1 {
+  font-size: clamp(36px, 4vw, 56px);
+}
+.vnav ~ main :is(input, textarea, select) {
+  font-size: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+.vnav ~ main .page-content {
+  overflow-wrap: anywhere;
+  padding-block: 42px 84px;
+}
+@media (prefers-reduced-motion: no-preference) and (min-width: 860px) and (pointer: fine) {
+  .brandArc {
+    animation: alignRing 0.76s ease-out;
+  }
+  .desk picture {
+    animation: settle 0.74s ease-out;
+  }
+  @keyframes alignRing {
+    from {
+      transform: rotate(-19deg) scaleX(1.07);
+    }
+  }
+  @keyframes settle {
+    from {
+      transform: perspective(950px) rotateY(-11deg) rotateX(4deg);
+    }
+  }
+  .workflow [aria-live] {
+    animation: selectView 0.2s ease-out;
+  }
+  @keyframes selectView {
+    from {
+      opacity: 0.3;
+      transform: translateY(8px);
+    }
+  }
+}
+@media (max-width: 859px) {
+  .vnav nav {
+    display: none;
+  }
+  .vnav button {
+    display: flex;
+    gap: 9px;
+    min-height: 44px;
+  }
+  .vnav > .vw {
+    height: 60px;
+  }
+  .vnav img {
+    width: 108px;
+  }
+  .vw,
+  .vnav ~ main .wrap {
+    width: min(100% - 40px, 700px);
+  }
+  .vhero {
+    grid-template-columns: 1fr;
+    padding: 40px 0;
+    gap: 26px;
+  }
+  .vhero p {
+    margin: 17px 0 22px;
+  }
+  .editorial h1,
+  .vnav ~ main .page-head h1 {
+    font-size: clamp(32px, 9.7vw, 48px);
+    max-width: 17ch;
+  }
+  .band,
+  .feedback,
+  .closing {
+    padding-block: 46px;
+  }
+  .editorial h2 {
+    font-size: 27px;
+  }
+  .vtitle {
+    gap: 12px;
+    margin-bottom: 22px;
+    flex-wrap: wrap;
+  }
+  .vpair,
+  .steps {
+    grid-template-columns: 1fr;
+    gap: 30px;
+  }
+  .vrow {
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+    padding-block: 20px;
+  }
+  .vrow p {
+    grid-row: 2;
+  }
+  .steps h3 {
+    margin-top: 8px;
+  }
+  .vfoot > .vw {
+    grid-template-columns: 1fr 1fr;
+    gap: 22px;
+  }
+  .vfoot > .vw > div:first-child {
+    grid-column: 1/-1;
+  }
+  .vnav ~ main .page-head,
+  .vnav ~ main .page-content {
+    padding-block: 28px;
+  }
+  .vnav ~ main .inquiry-grid {
+    display: flex;
+    flex-direction: column;
+  }
+  .vlinks {
+    gap: 16px;
+    font-size: 14px;
+  }
+  .vlinks .vbtn {
+    padding: 0 14px;
+    font-size: 14px;
+  }
+  .vhero figcaption {
+    font-size: 13px;
+  }
+}
+@media (max-width: 600px) {
+  .desk {
+    aspect-ratio: 1.15;
+  }
+  .desk picture {
+    width: 60%;
+    height: 88%;
+    transform: none;
+  }
+  .desk img {
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+  }
+  .brandArc {
+    width: 93%;
+  }
+  .vpair > a > img {
+    aspect-ratio: 1.2;
+    object-position: top left;
+  }
+  .workflow {
+    padding: 14px;
+  }
+  .workflow button {
+    padding: 7px;
+  }
+}
+@media (max-width: 355px) {
+  .vw,
+  .vnav ~ main .wrap {
+    width: calc(100% - 32px);
+  }
+  .vlinks {
+    gap: 10px;
+  }
+  .vlinks .vbtn {
+    padding: 0 9px;
+  }
+}
+
+.vnav ~ main .inquiry-grid:has(> form) {
+  grid-template-columns: 4fr 7fr;
+}
+.vnav ~ main .inquiry-grid > aside:has(> .vbtn) {
+  background: transparent;
+  gap: 4px;
+  width: 100%;
+}
+.inquiry-grid > aside > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+}
+.vfoot [role="group"] button,
+.vnav ~ main [role="group"] button {
+  min-height: 44px;
+  min-width: 44px;
+}
+.vnav ~ main [role="group"] {
+  flex-wrap: wrap;
+}
+@media (max-width: 859px) {
+  .vnav ~ main .inquiry-grid > form {
+    width: 100%;
+    padding: 16px;
+  }
+  .vnav ~ main .inquiry-grid > aside:has(> .vbtn) {
+    display: grid;
+    grid-template-columns: auto auto;
+    font-size: 14px;
+    gap: 4px 10px;
+  }
+  .inquiry-grid > aside > a.vbtn {
+    padding: 0 10px;
+    font-size: 14px;
+  }
+  .vnav ~ main .inquiry-grid > form > * {
+    margin-top: 12px;
+  }
+}
+@media (max-width: 355px) {
+  .vnav ~ main .inquiry-grid > aside:has(> .vbtn) {
+    display: flex;
+  }
+}
+
+.vnav dialog [role="group"] button {
+  display: flex;
+  min-width: 44px;
+  height: 44px;
+}
+.vnav button {
+  cursor: pointer;
+}
+.workflow[aria-live] {
+  overflow-wrap: anywhere;
+}
+.vnav ~ main :where(input, textarea, select)::placeholder {
+  color: #647675;
+}
+.vhero picture {
+  aspect-ratio: 896/626;
+}
+@media (max-width: 600px) {
+  .vhero picture {
+    aspect-ratio: auto;
+  }
+}
+
+#design .vpair a {
+  display: block;
+  color: var(--teal);
+  font-weight: 600;
+}
+#design .vpair > a > img {
+  margin-bottom: 12px;
+}
+.vnav ~ main .filters select {
+  width: 100%;
+}
+.vnav ~ main .filters label {
+  min-width: 0;
+  max-width: 100%;
+}
+.vnav ~ main .page-content section:has(> .workflow) .workflow {
+  height: 100%;
+}
+@media (max-width: 600px) {
+  .vnav ~ main .page-content h2 {
+    font-size: clamp(23px, 6.6vw, 28px);
+    line-height: 1.18;
+    letter-spacing: -0.025em;
+  }
+  .vnav ~ main .page-content .text-sm {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .vnav ~ main .page-content :is(summary, button) {
+    min-height: 44px;
+  }
+  .vnav ~ main .page-content .text-xs {
+    font-size: 14px;
+  }
+  .vnav ~ main .page-content .rounded-3xl {
+    border-radius: 16px;
+  }
+}

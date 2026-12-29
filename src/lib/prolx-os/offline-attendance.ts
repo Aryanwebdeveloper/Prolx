@@ -56,7 +56,7 @@ export async function enqueueOfflineAttendance(event: OfflineAttendanceEvent): P
     const store = tx.objectStore(STORE_NAME);
     if (existing.length >= MAX_QUEUE_SIZE) {
       const oldest = existing[0];
-      if (oldest) store.delete(oldest.id);
+      if(oldest){db.close();reject(new Error("Attendance queue full. Sync pending events."));return;}
     }
     store.put({
       ...event,

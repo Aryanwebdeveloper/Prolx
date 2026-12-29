@@ -229,12 +229,7 @@ export function AttendanceLocationProvider({
     }
     const flagged = locations.find((l) => l.is_assigned && l.location_type === "office");
     if (flagged) return flagged;
-    const activeOffices = locations.filter((l) => l.active && l.location_type === "office");
-    if (propAssignedOfficeName) {
-      const byName = activeOffices.find((l) => l.name === propAssignedOfficeName);
-      if (byName) return byName;
-    }
-    return activeOffices.length === 1 ? activeOffices[0] : null;
+    return null;
   }, [assignedOfficeId, propAssignedOfficeName, locations]);
 
   // Synchronize machine state when authoritative server session completes or refreshes
@@ -436,12 +431,12 @@ export function AttendanceLocationProvider({
           navigator.geolocation.getCurrentPosition(
             (pos) => {
               const rawTs = pos.timestamp || Date.now();
-              const prevTs = machineRef.current.lastFreshObservationAtMs ?? 0;
+              const prevTs = machineRef.current.lastFreshObservationAtMs ?? 0; if(rawTs<=prevTs||Date.now()-rawTs>15000)return;
               processObservation({
                 latitude: pos.coords.latitude,
                 longitude: pos.coords.longitude,
                 accuracyMeters: pos.coords.accuracy,
-                timestampMs: rawTs > prevTs ? rawTs : Date.now(),
+                timestampMs: rawTs,
               });
             },
             () => {},
@@ -482,15 +477,6 @@ export function AttendanceLocationProvider({
             prevConfirmedState === "GPS Unavailable")
         ) {
           void dispatchServerEvent("location_recovered", obs);
-        } else if (
-          !sessionActiveRef.current &&
-          !isCheckedOut &&
-          effectivePolicy.auto_checkin_enabled &&
-          !autoCheckinAttemptedRef.current &&
-          evaluation.classification === "strong_inside"
-        ) {
-          autoCheckinAttemptedRef.current = true;
-          void dispatchServerEvent("auto_check_in", obs);
         }
       }
     },
@@ -574,13 +560,13 @@ export function AttendanceLocationProvider({
         }));
       } else {
         timeoutStreakRef.current += 1;
-        setErrorMessage("High-accuracy GPS timed out indoors. Retrying fresh observation...");
+        setErrorMessage("GPS timed out. Retry location near a window.");
         if (timeoutStreakRef.current >= 2 && typeof navigator !== "undefined" && navigator.geolocation) {
           // Graceful indoor fallback sample (still subject to gps_accuracy_m so coarse fixes show Location Unverified, never Outside Office)
           navigator.geolocation.getCurrentPosition(handleObservation, () => {}, {
-            enableHighAccuracy: false,
+            enableHighAccuracy: true,
             timeout: 8000,
-            maximumAge: 5000,
+            maximumAge: 0,
           });
         }
       }
@@ -639,12 +625,7 @@ export function AttendanceLocationProvider({
         maximumAge: 0,
       });
 
-      // Shared continuous high-accuracy watcher (never uses 30s-stale coarse IP/cell cache)
-      watchIdRef.current = navigator.geolocation.watchPosition(handleObservation, handleGeoError, {
-        enableHighAccuracy: true,
-        timeout: 15000,
-        maximumAge: 3000,
-      });
+
     },
     [handleObservation, handleGeoError, stopWatcher]
   );
@@ -790,85 +771,20 @@ export function AttendanceLocationProvider({
   }, [orgId, isLeaderTab, router]);
 
   // Automatic permission check & watcher lifecycle (stops immediately on checkout!)
-  useEffect(() => {
-    if (!isProtectedDashboardRoute()) {
-      stopWatcher();
-      return;
-    }
-    if (!effectivePolicy.auto_location_verification || (isCheckedOut && !hasActiveSession)) {
-      stopWatcher();
-      return;
-    }
-    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
-      setPermission("unsupported");
-      return;
-    }
-
-    let cancelled = false;
-    let permStatus: PermissionStatus | null = null;
-
-    const init = async () => {
-      if ("permissions" in navigator && typeof navigator.permissions.query === "function") {
-        try {
-          permStatus = await navigator.permissions.query({ name: "geolocation" as PermissionName });
-          if (cancelled) return;
-          setPermission(permStatus.state as LocationPermissionStatus);
-          if (permStatus.state === "granted") {
-            startWatcher(false);
-          } else {
-            setMachine((prev) => ({
-              ...prev,
-              confirmedState: "Permission Required",
-              candidateState: "Permission Required",
-            }));
-          }
-          permStatus.onchange = () => {
-            if (!permStatus) return;
-            setPermission(permStatus.state as LocationPermissionStatus);
-            if (permStatus.state === "granted") startWatcher(true);
-            else stopWatcher();
-          };
-          return;
-        } catch {
-          // Fallback if Permissions API is unavailable
-        }
-      }
-      startWatcher(false);
-    };
-
-    void init();
-    return () => {
-      cancelled = true;
-      if (permStatus) permStatus.onchange = null;
-      stopWatcher();
-    };
-  }, [effectivePolicy.auto_location_verification, hasActiveSession, isCheckedOut, startWatcher, stopWatcher]);
-
+  useEffect(()=>()=>stopWatcher(),[stopWatcher]);
   // Visibility, pageshow, and online recovery
   useEffect(() => {
     if (!isProtectedDashboardRoute()) return;
     const onOnline = () => {
       setIsOnline(true);
-      void flushOfflineAttendanceQueue(orgId, effectivePolicy.reset_generation);
-      if (permission === "granted" && (!isCheckedOut || hasActiveSession)) {
-        navigator.geolocation?.getCurrentPosition(handleObservation, handleGeoError, {
-          enableHighAccuracy: true,
-          timeout: INITIAL_GPS_TIMEOUT_MS,
-          maximumAge: 0,
-        });
-      }
+      void flushOfflineAttendanceQueue(orgId, effectivePolicy.reset_generation).then(r=>{if(r.synced){router.refresh();window.dispatchEvent(new Event("storage"))}}).catch(()=>setErrorMessage("Offline sync failed. Retry when connected."));
+
     };
     const onOffline = () => setIsOnline(false);
     const onVisibility = () => {
       const visible = document.visibilityState === "visible";
       setIsPageVisible(visible);
-      if (visible && permission === "granted" && (!isCheckedOut || hasActiveSession)) {
-        navigator.geolocation?.getCurrentPosition(handleObservation, handleGeoError, {
-          enableHighAccuracy: true,
-          timeout: INITIAL_GPS_TIMEOUT_MS,
-          maximumAge: 3000,
-        });
-      }
+
     };
 
     window.addEventListener("online", onOnline);
@@ -894,7 +810,7 @@ export function AttendanceLocationProvider({
   // 5-Minute Jittered Server Heartbeat + Local GPS Freshness Check (only when checked in & leader tab)
   // NOTE: Uses latestCoordsRef so frequent local GPS updates NEVER reset the 5-minute heartbeat timer.
   useEffect(() => {
-    if (!isProtectedDashboardRoute() || !hasActiveSession || isCheckedOut || !isLeaderTab) {
+    if (!isProtectedDashboardRoute() || !hasActiveSession || isCheckedOut || !isLeaderTab || !watchIdRef.current) {
       setNextHeartbeatAtMs(null);
       return;
     }

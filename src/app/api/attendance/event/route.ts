@@ -52,11 +52,19 @@ export async function POST(request: Request) {
 
   const parsed = batchSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid attendance event payload" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid attendance event payload" },
+      { status: 400 },
+    );
   }
 
   const items = "events" in parsed.data ? parsed.data.events : [parsed.data];
-  const results: Array<{ eventId: string; ok: boolean; data?: unknown; error?: string }> = [];
+  const results: Array<{
+    eventId: string;
+    ok: boolean;
+    data?: unknown;
+    error?: string;
+  }> = [];
 
   for (const item of items) {
     const { data, error } = await supabase.rpc("prolx_record_attendance_v3", {
@@ -73,8 +81,22 @@ export async function POST(request: Request) {
       p_metadata: item.metadata ?? {},
     });
 
+    if (data?.blocked && "events" in parsed.data) {
+      results.push({
+        eventId: item.eventId,
+        ok: false,
+        error: "Location needs review",
+      });
+      continue;
+    }
     if (error) {
-      results.push({ eventId: item.eventId, ok: false, error: error.message });
+      results.push({
+        eventId: item.eventId,
+        ok: false,
+        error: ["22023", "P0001"].includes(error.code)
+          ? error.message
+          : "Attendance could not be updated. Refresh status or contact HR.",
+      });
     } else {
       results.push({ eventId: item.eventId, ok: true, data });
     }
@@ -91,3 +113,25 @@ export async function POST(request: Request) {
   return NextResponse.json({ results });
 }
 
+export async function GET(request: Request) {
+  const db = await createClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) return new Response(null, { status: 401 });
+  const id = z
+    .string()
+    .uuid()
+    .safeParse(new URL(request.url).searchParams.get("org"));
+  if (!id.success) return new Response(null, { status: 400 });
+  const { data, error } = await db.rpc("prolx_shift_status", {
+    p_org: id.data,
+  });
+  return NextResponse.json(
+    error ? { error: "Unable to verify shift. Contact HR." } : data,
+    {
+      status: error ? 403 : 200,
+      headers: { "Cache-Control": "private, no-store" },
+    },
+  );
+}

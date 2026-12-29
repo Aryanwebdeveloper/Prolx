@@ -2,15 +2,21 @@ import Link from "next/link";
 import { ArrowRight, BookOpen, Calendar, Clock } from "lucide-react";
 import { PublicPage } from "@/components/brand-layout";
 import { CollectionNotice, More } from "@/components/public-content";
-import { getBlogPosts } from "../blog-actions";
+import { articles, localPreview } from "@/lib/public-directory";
 import { wordsToMinutes } from "@/lib/public-content";
 import { pageMeta } from "@/lib/brand";
 
-export const metadata = pageMeta(
-  "/blog",
-  "Insights & Engineering Blog",
-  "Perspectives from PROLX on software engineering, product design, business systems, and digital growth."
-);
+export async function generateMetadata() {
+  const { error } = await articles();
+  return {
+    ...pageMeta(
+      "/blog",
+      "Insights & Engineering Blog",
+      "Perspectives from PROLX on software engineering, product design, business systems, and digital growth.",
+    ),
+    ...(error ? { robots: { index: false } } : {}),
+  };
+}
 
 export default async function BlogPage({
   searchParams,
@@ -18,27 +24,42 @@ export default async function BlogPage({
   searchParams: Promise<{ category?: string; q?: string; page?: string }>;
 }) {
   const { category, q = "", page = "1" } = await searchParams;
-  const { data, error } = await getBlogPosts({ publishedOnly: true });
+  const { data, error } = await articles();
   const rows = data || [];
   const filtered = rows.filter(
     (p) =>
       (!category || p.category === category) &&
-      [p.title, p.excerpt, p.author_name].join(" ").toLowerCase().includes(q.toLowerCase())
+      [p.title, p.excerpt, p.author_name]
+        .join(" ")
+        .toLowerCase()
+        .includes(q.toLowerCase()),
   );
-  const list = [...filtered.filter((p) => p.featured), ...filtered.filter((p) => !p.featured)];
+  const list = [
+    ...filtered.filter((p) => p.featured),
+    ...filtered.filter((p) => !p.featured),
+  ];
   const pages = Math.max(1, Math.ceil(list.length / 9));
   const current = Math.max(1, Math.min(Number.parseInt(page, 10) || 1, pages));
   const visible = list.slice((current - 1) * 9, current * 9);
   const link = (n: number) =>
-    "/blog?" + new URLSearchParams({ q, category: category || "", page: String(n) });
+    "/blog?" +
+    new URLSearchParams({ q, category: category || "", page: String(n) });
 
   return (
     <PublicPage
       section="Insights"
-      title="Insights for a technology-driven world."
-      intro="Articles, product notes, and engineering perspectives from the PROLX team."
+      title="Insights"
+      intro="Practical guides to choosing, testing and running business software."
     >
       <div className="space-y-8">
+        {localPreview && (
+          <small>Local preview · Drafts awaiting editorial review</small>
+        )}
+        {error && (
+          <a className="text-link" href="/blog">
+            Retry articles
+          </a>
+        )}
         {rows.length > 0 && (
           <form className="filters">
             <label>
@@ -54,7 +75,9 @@ export default async function BlogPage({
               Topic
               <select name="category" defaultValue={category}>
                 <option value="">All topics</option>
-                {Array.from(new Set(rows.map((p) => p.category).filter(Boolean))).map((c) => (
+                {Array.from(
+                  new Set(rows.map((p) => p.category).filter(Boolean)),
+                ).map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
@@ -84,7 +107,7 @@ export default async function BlogPage({
                   {lead.featured_image_url ? (
                     <img
                       src={lead.featured_image_url}
-                      alt={lead.title}
+                      alt={lead.image_alt || lead.title}
                       className="h-full w-full min-h-[260px] max-h-[420px] object-cover"
                     />
                   ) : (
@@ -105,7 +128,10 @@ export default async function BlogPage({
                       </span>
                     </div>
                     <h2 className="mt-4 text-2xl font-semibold tracking-[-0.03em] text-[#101B1D] sm:text-3xl">
-                      <Link href={`/blog/${lead.slug}`} className="hover:text-[#007068]">
+                      <Link
+                        href={`/blog/${lead.slug}`}
+                        className="hover:text-[#007068]"
+                      >
                         {lead.title}
                       </Link>
                     </h2>
@@ -142,13 +168,16 @@ export default async function BlogPage({
         ) : visible.length > 1 ? (
           <div className="card-grid">
             {visible.map((p) => (
-              <article className="card flex flex-col justify-between" key={p.id}>
+              <article
+                className="card flex flex-col justify-between"
+                key={p.slug}
+              >
                 <div>
                   {p.featured_image_url && (
                     <img
                       className="mb-4 aspect-[16/10] w-full rounded-xl object-cover bg-[#F5F8F8]"
                       src={p.featured_image_url}
-                      alt={p.title}
+                      alt={p.image_alt || p.title}
                       loading="lazy"
                     />
                   )}
@@ -157,7 +186,10 @@ export default async function BlogPage({
                     {p.category}
                   </span>
                   <h2>
-                    <Link href={`/blog/${p.slug}`} className="hover:text-[#007068]">
+                    <Link
+                      href={`/blog/${p.slug}`}
+                      className="hover:text-[#007068]"
+                    >
                       {p.title}
                     </Link>
                   </h2>

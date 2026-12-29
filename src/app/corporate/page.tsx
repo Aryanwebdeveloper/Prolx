@@ -1,5 +1,13 @@
+import { CopyNumber } from "@/components/public-controls";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Building2, FileCheck2, MapPin, ShieldCheck } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Building2,
+  FileCheck2,
+  MapPin,
+  ShieldCheck,
+} from "lucide-react";
 import { PublicPage } from "@/components/brand-layout";
 import CorporateCertificateCard from "@/components/corporate-certificate-preview";
 import { brand, pageMeta } from "@/lib/brand";
@@ -7,14 +15,14 @@ import { brand, pageMeta } from "@/lib/brand";
 export const metadata = pageMeta(
   "/corporate",
   "Corporate Information",
-  "Official incorporation details, SECP registration reference (CUIN 0364906), and credential verification for PROLX (SMC-PRIVATE) LIMITED."
+  "Official incorporation details, SECP registration reference (CUIN 0364906), and credential verification for PROLX (SMC-PRIVATE) LIMITED.",
 );
 
 export default function CorporatePage() {
   return (
     <PublicPage
       section="Corporate Information"
-      title="Official corporate identity & registration."
+      title="Company registration"
       intro="Transparent company registration details and verification links for clients, partners, regulators, and applicants."
     >
       <div className="space-y-10">
@@ -30,7 +38,9 @@ export default function CorporatePage() {
                   <span className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#007068]">
                     SECP Incorporated Entity
                   </span>
-                  <h2 className="text-xl font-semibold text-[#101B1D]">{brand.legal}</h2>
+                  <h2 className="text-xl font-semibold text-[#101B1D]">
+                    {brand.legal}
+                  </h2>
                 </div>
               </div>
               <span className="rounded-full border border-[#bfe0da] bg-[#EAF5F3] px-3 py-1 font-mono text-xs font-semibold text-[#004C48]">
@@ -47,7 +57,7 @@ export default function CorporatePage() {
                 ["Registration Authority", brand.registrationAuthority],
                 ["Legal Framework", brand.legalFramework],
                 ["Official Website", brand.origin],
-                ["Office Location", `${brand.address} (${brand.addressStatus})`],
+                ["Office Location", brand.address],
               ].map(([k, v]) => (
                 <div key={k}>
                   <dt>{k}</dt>
@@ -64,9 +74,10 @@ export default function CorporatePage() {
                 className="action"
               >
                 <ShieldCheck size={16} />
-                Verify Company on SECP LEAP
+                Look up CUIN on SECP LEAP
                 <ArrowUpRight size={15} />
               </a>
+              <CopyNumber value={brand.cuin} />
               <Link href="/about" className="text-link">
                 Read About PROLX
               </Link>
@@ -74,17 +85,16 @@ export default function CorporatePage() {
           </section>
 
           {/* Right Disclosures & Official Certificate Preview */}
-          <aside className="space-y-6 lg:col-span-5">
+          <aside id="certificate" className="space-y-6 lg:col-span-5 scroll-mt-24">
             <CorporateCertificateCard />
 
             <div className="rounded-2xl border border-[#DFE8E7] bg-[#F5F8F8] p-6">
               <div className="flex items-center gap-2 text-sm font-semibold text-[#101B1D]">
                 <MapPin size={16} className="text-[#007068]" />
-                Provisional Office Address Note
+                Operating office
               </div>
               <p className="mt-2 text-xs leading-relaxed text-[#52696B]">
-                Our operational base is at {brand.address}. This address is displayed as
-                provisional pending final approval of complete official office documentation.
+                Our operational base is at {brand.address}.
               </p>
             </div>
 
@@ -93,10 +103,11 @@ export default function CorporatePage() {
                 Scope of Legal Disclosures
               </h2>
               <p className="mt-2 text-xs leading-relaxed text-[#52696B]">
-                Corporate registration confirms incorporation under the Companies Act, 2017
-                with the Securities and Exchange Commission of Pakistan. It is distinct from
-                separate tax, PSEB, ISO, or third-party certifications—which PROLX does not
-                claim unless supported by separate published evidence.
+                Corporate registration confirms incorporation under the
+                Companies Act, 2017 with the Securities and Exchange Commission
+                of Pakistan. It is distinct from separate tax, PSEB, ISO, or
+                third-party certifications—which PROLX does not claim unless
+                supported by separate published evidence.
               </p>
             </div>
 
@@ -106,8 +117,9 @@ export default function CorporatePage() {
                 PROLX-Issued Certificates
               </div>
               <p className="mt-2 text-xs leading-relaxed text-[#52696B]">
-                To verify a certificate of excellence, internship, or Academy completion
-                issued by PROLX, use the certificate verification portal.
+                To verify a certificate of excellence, internship, or Academy
+                completion issued by PROLX, use the certificate verification
+                portal.
               </p>
               <Link
                 href="/certificates"

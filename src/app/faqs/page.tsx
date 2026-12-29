@@ -73,7 +73,7 @@ export default async function FaqsPage({
   return (
     <PublicPage
       section="Help & FAQs"
-      title="Frequently asked questions."
+      title="Common questions"
       intro="Clear answers about working with PROLX, pricing proposals, portals, and credential verification."
     >
       <div className="mx-auto max-w-3xl space-y-8">

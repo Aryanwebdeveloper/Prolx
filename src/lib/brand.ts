@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
+import { office } from "@/components/prolx-v5/location";
 
 export const brand = {
-  name: "PROLX LTD",
+  name: "Prolx",
   shortName: "PROLX",
   legal: "PROLX (SMC-PRIVATE) LIMITED",
   cuin: "0364906",
   incorporationDate: "November 5, 2026",
-  registrationAuthority: "Securities and Exchange Commission of Pakistan (SECP)",
+  registrationAuthority:
+    "Securities and Exchange Commission of Pakistan (SECP)",
   legalFramework: "Companies Act, 2017",
   signature: "TECHNOLOGY | PRODUCTS | SOLUTIONS",
   origin: "https://prolx.cloud",
@@ -17,13 +19,18 @@ export const brand = {
     "hello@prolx.cloud",
   whatsappNumber: "+92 330 0356046",
   whatsappUrl: "https://wa.me/923300356046",
-  location: "Abbottabad, Pakistan",
-  address: "Havelian IT Park, near Abbottabad University of Science and Technology, Abbottabad, Pakistan",
-  addressStatus: "Provisional office location",
+  location: office,
+  address: office,
   registry: "https://leap.secp.gov.pk/#/verify-company-info/0364906",
 };
 
-export function pageMeta(path: string, title: string, description: string): Metadata {
+export function pageMeta(
+  path: string,
+  title: string,
+  description: string,
+  image = "/brand/social.png",
+  alt = "Prolx",
+): Metadata {
   const fullTitle = title === brand.name ? title : `${title} | ${brand.name}`;
   return {
     title: fullTitle,
@@ -35,18 +42,22 @@ export function pageMeta(path: string, title: string, description: string): Meta
       description,
       url: path,
       siteName: brand.name,
-      images: ["/brand/social.png"],
+      images: [{ url: image, alt }],
     },
     twitter: {
       card: "summary_large_image",
       title: fullTitle,
       description,
-      images: ["/brand/social.png"],
+      images: [{ url: image, alt }],
     },
   };
 }
 
-export function serviceSlug(service: { name: string; id?: string; slug?: string }) {
+export function serviceSlug(service: {
+  name: string;
+  id?: string;
+  slug?: string;
+}) {
   if (service.slug) return service.slug;
   return (
     service.name

@@ -9,10 +9,10 @@ export async function getBookedSlots() {
   try {
     const supabase = await createClient();
     const { data, error } = await supabase.rpc("consultation_occupied_slots");
-    if (error || !data) return [];
+    if (error || !data) return null;
     return (data as { date: string; time: string }[]).map((row) => `${row.date}__${row.time}`);
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -31,7 +31,7 @@ export async function submitConsultation(payload: {
   honeypot?: string;
 }) {
   if (payload.honeypot && payload.honeypot.trim().length > 0) {
-    return { data: null, error: null };
+    return { data: null, error: {message:"Please leave the website field empty."} };
   }
 
   const name = (payload.name || "").trim();

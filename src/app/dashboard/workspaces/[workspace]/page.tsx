@@ -8,8 +8,11 @@ import {
   CheckSquare,
   FolderKanban,
   ShieldCheck,
+  UserPlus,
   Users,
 } from "lucide-react";
+import { buildRecruitmentPath } from "@/lib/prolx-os/recruitment";
+import { getRecruitmentWorkspaceBundleAction } from "@/app/recruitment-actions";
 import { createClient } from "@/../supabase/server";
 import { AccessManager, type AccessAccount, type RoleAssignmentRow } from "@/components/prolx-os/access-manager";
 import { PeopleManagement } from "@/components/prolx-os/people-management";
@@ -95,7 +98,21 @@ export default async function WorkspacePage({
   searchParams,
 }: {
   params: Promise<{ workspace: string }>;
-  searchParams: Promise<{ org?: string; department?: string; section?: string; q?: string; page?: string }>;
+  searchParams: Promise<{
+    org?: string;
+    department?: string;
+    section?: string;
+    q?: string;
+    page?: string;
+    tab?: string;
+    job?: string;
+    stage?: string;
+    type?: string;
+    reviewer?: string;
+    rating?: string;
+    range?: string;
+    app?: string;
+  }>;
 }) {
   const [{ workspace }, requested] = await Promise.all([params, searchParams]);
   if (!isWorkspace(workspace)) notFound();
@@ -159,10 +176,13 @@ export default async function WorkspacePage({
   async function contents() {
     if (section === "overview") {
       if (workspace === "executive") {
-        const [{ data, error }, analyticsRes] = await Promise.all([
+        const [{ data, error }, analyticsRes, recRes] = await Promise.all([
           supabase.rpc("prolx_executive_metrics", { p_org: scope.p_org }),
           supabase.rpc("prolx_analytics_bundle", departmentScope),
+          getRecruitmentWorkspaceBundleAction(grant.organization_id, "executive"),
         ]);
+        const newApplicationsCount = recRes.data?.kpis.newApplications ?? 0;
+        const totalApplicationsCount = recRes.data?.kpis.totalApplications ?? 0;
         if (error || !data) {
           return (
             <ErrorState
@@ -195,7 +215,15 @@ export default async function WorkspacePage({
               }
             />
 
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <MetricCard
+                label="New applications"
+                value={newApplicationsCount}
+                subtitle={`${totalApplicationsCount} total`}
+                icon={UserPlus}
+                accent="brand"
+                href={buildRecruitmentPath(grant, { tab: "applications", stage: newApplicationsCount > 0 ? "new" : "all" })}
+              />
               <MetricCard label="Active employees" value={data.activeEmployees} icon={Users} accent="hr" href={workspacePath(grant, "directory")} />
               <MetricCard label="Open projects" value={data.openProjects} icon={FolderKanban} accent="projects" href={workspacePath(grant, "projects")} />
               <MetricCard label="Overdue tasks" value={data.overdueTasks} icon={CheckSquare} accent="danger" href={workspacePath(grant, "tasks")} />
@@ -241,8 +269,8 @@ export default async function WorkspacePage({
             );
           }
           const rows = (attRows ?? []) as Attendance[];
-          const todayIso = new Date().toISOString().slice(0, 10);
-          const todayRow = rows.find((r) => r.business_date === todayIso) ?? null;
+          const todayIso = new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Karachi"});
+          const todayRow = rows.find(r=>r.engine_version===2&&r.check_in&&!r.check_out)??rows.find((r) => r.business_date === todayIso) ?? null;
           const fallbackOverview: StaffOverviewPayload = {
             today: todayRow
               ? {
@@ -969,6 +997,16 @@ export default async function WorkspacePage({
       departmentOptions,
       employeeOptions,
       projectOptions,
+      recruitmentParams: {
+        tab: requested.tab,
+        job: requested.job,
+        stage: requested.stage,
+        type: requested.type,
+        reviewer: requested.reviewer,
+        rating: requested.rating,
+        range: requested.range,
+        app: requested.app,
+      },
     });
   }
 

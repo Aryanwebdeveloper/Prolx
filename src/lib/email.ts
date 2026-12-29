@@ -320,6 +320,53 @@ export async function notifyAdminAndCustomer(params: {
   };
 }
 
+export async function sendRecruitmentEmail(params: {
+  to: string;
+  subject: string;
+  body: string;
+  badge?: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  replyTo?: string;
+}): Promise<EmailDispatchResult & { unconfigured?: boolean; dryRun?: boolean }> {
+  const { siteUrl, publicEmail, apiKey } = getEmailConfig();
+  if (process.env.PROLX_EMAIL_DRY_RUN === "1") {
+    return {
+      ok: true,
+      id: `dryrun-${Date.now()}`,
+      dryRun: true,
+    };
+  }
+  if (!apiKey) {
+    return {
+      ok: false,
+      skipped: true,
+      unconfigured: true,
+      error: "RESEND_API_KEY is not configured in the environment.",
+    };
+  }
+  const rendered = renderBrandedEmail({
+    badge: params.badge || "PROLX Recruitment",
+    title: params.subject,
+    intro: "Message from the PROLX Hiring Team.",
+    fields: [],
+    messageLabel: "Message",
+    messageBody: params.body,
+    ctaLabel: params.ctaLabel,
+    ctaUrl: params.ctaUrl,
+    footerNote: `Reply directly to this email or contact ${publicEmail}.`,
+    siteUrl,
+    publicEmail,
+  });
+  return sendViaResend({
+    to: params.to,
+    subject: params.subject,
+    html: rendered.html,
+    text: rendered.text,
+    replyTo: params.replyTo || publicEmail,
+  });
+}
+
 export async function notifyAdminEvent(params: {
   eventTitle: string;
   categoryBadge: string;

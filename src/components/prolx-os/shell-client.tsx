@@ -87,7 +87,7 @@ export const sectionLabels = {
   tickets: "Support & requests",
   messages: "Messages",
   audit: "Audit logs",
-  jobs: "System & jobs",
+  jobs: "System jobs",
   documents: "Letters & certificates",
   cms: "Website CMS & accounts",
   profile: "Profile & certificates",

@@ -49,7 +49,7 @@ export default function AcademyPage() {
   return (
     <PublicPage
       section="PROLX Academy"
-      title="Learn by building. Grow through experience."
+      title="Prolx Academy"
       intro="PROLX Academy connects practical software engineering and product design training with real studio workflows in Abbottabad."
     >
       <div className="space-y-14">

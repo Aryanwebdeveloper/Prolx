@@ -1,5 +1,6 @@
 "use server";
 
+import { retireAvatar } from "@/lib/retire-avatar";
 import { v2 as cloudinary } from "cloudinary";
 import { createClient } from "../../supabase/server";
 import { revalidatePath } from "next/cache";
@@ -11,11 +12,11 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
-export type StorageBucket = 
-  | "avatars" 
-  | "blog-images" 
-  | "portfolio-images" 
-  | "testimonials" 
+export type StorageBucket =
+  | "avatars"
+  | "blog-images"
+  | "portfolio-images"
+  | "testimonials"
   | "team-members";
 
 /**
@@ -23,11 +24,31 @@ export type StorageBucket =
  * @param formData FormData containing the file and bucket name (used as folder)
  * @returns { data: string | null, error: any } The secure URL of the uploaded image or an error
  */
-export async function uploadImage(formData: FormData): Promise<{ data: string | null; error: string | null }> {
+export async function uploadImage(
+  formData: FormData,
+): Promise<{ data: string | null; error: string | null }> {
   const file = formData.get("file") as File;
-  const folder = formData.get("bucket") as string || "uploads";
+  const folder = (formData.get("bucket") as string) || "uploads";
 
-  if (!file) {
+  const db = await createClient();
+  const user = (await db.auth.getUser()).data.user;
+  if (
+    !user ||
+    ![
+      "avatars",
+      "blog-images",
+      "team-members",
+      "portfolio-images",
+      "testimonials",
+    ].includes(folder) ||
+    (folder !== "avatars" && !(await db.rpc("is_admin")).data)
+  )
+    return { data: null, error: "Image access denied." };
+  if (
+    !file ||
+    !/^image\/(jpeg|png|webp|gif|avif)$/.test(file.type) ||
+    file.size > 10 * 1024 * 1024
+  ) {
     return { data: null, error: "File is required." };
   }
 
@@ -36,20 +57,22 @@ export async function uploadImage(formData: FormData): Promise<{ data: string | 
     const buffer = Buffer.from(arrayBuffer);
 
     return new Promise((resolve, reject) => {
-      cloudinary.uploader.upload_stream(
-        {
-          folder: `prolx/${folder}`,
-          resource_type: "auto",
-        },
-        (error, result) => {
-          if (error) {
-            console.error("Cloudinary upload error:", error);
-            resolve({ data: null, error: error.message });
-          } else {
-            resolve({ data: result?.secure_url || null, error: null });
-          }
-        }
-      ).end(buffer);
+      cloudinary.uploader
+        .upload_stream(
+          {
+            folder: `prolx/${folder}`,
+            resource_type: "image",
+          },
+          (error, result) => {
+            if (error) {
+              console.error("Cloudinary upload error:", error);
+              resolve({ data: null, error: error.message });
+            } else {
+              resolve({ data: result?.secure_url || null, error: null });
+            }
+          },
+        )
+        .end(buffer);
     });
   } catch (err: any) {
     console.error("Upload process error:", err);
@@ -66,21 +89,28 @@ export async function deleteImage(bucket: StorageBucket, url: string) {
   if (!url || !url.includes("cloudinary.com")) return { error: null }; // Not a cloudinary image or empty
 
   try {
+    const db = await createClient();
+    if (
+      !(await db.auth.getUser()).data.user ||
+      !(await db.rpc("is_admin")).data
+    )
+      return { error: "Administrator required" };
     // Extract public_id from URL
     // Format: https://res.cloudinary.com/[cloud_name]/image/upload/v1234567/prolx/avatars/abc123.jpg
     const parts = url.split("/");
     const filenameWithExtension = parts.pop();
     const folder = parts.pop();
     const parentFolder = parts.pop(); // 'prolx'
-    
-    if (!filenameWithExtension) return { error: "Invalid URL" };
-    
+
+    if (folder !== bucket || parentFolder !== "prolx" || !filenameWithExtension)
+      return { error: "Invalid URL" };
+
     const publicId = `prolx/${folder}/${filenameWithExtension.split(".")[0]}`;
 
     const result = await cloudinary.uploader.destroy(publicId);
-    
+
     if (result.result !== "ok" && result.result !== "not_found") {
-       return { error: result.result };
+      return { error: result.result };
     }
 
     return { error: null };
@@ -97,6 +127,9 @@ export async function deleteImage(bucket: StorageBucket, url: string) {
 export async function updateProfileAvatar(userId: string, formData: FormData) {
   const supabase = await createClient();
 
+  if ((await supabase.auth.getUser()).data.user?.id !== userId)
+    return { error: "Profile owner required" };
+  formData.set("bucket", "avatars");
   // 1. Get current profile to check if there's an old avatar to delete
   const { data: profile } = await supabase
     .from("profiles")
@@ -105,7 +138,10 @@ export async function updateProfileAvatar(userId: string, formData: FormData) {
     .single();
 
   // 2. Upload new image
-  const uploadResult = (await uploadImage(formData)) as { data: string | null, error: any };
+  const uploadResult = (await uploadImage(formData)) as {
+    data: string | null;
+    error: any;
+  };
   if (uploadResult.error) return { error: uploadResult.error };
 
   const publicUrl = uploadResult.data;
@@ -120,7 +156,7 @@ export async function updateProfileAvatar(userId: string, formData: FormData) {
 
   // 4. Delete old avatar if it was on Cloudinary
   if (profile?.avatar_url) {
-    await deleteImage("avatars", profile.avatar_url);
+    await retireAvatar(profile.avatar_url);
   }
 
   revalidatePath("/dashboard");

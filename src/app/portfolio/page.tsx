@@ -3,47 +3,62 @@ import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Layers3, Sparkles } from "lucide-react";
 import { PublicPage } from "@/components/brand-layout";
 import { CollectionNotice } from "@/components/public-content";
-import { publicProjects, SPECTRUM_ASSETS, type Project } from "@/lib/public-content";
+import {
+  publicProjects,
+  SPECTRUM_ASSETS,
+  type Project,
+} from "@/lib/public-content";
 import { externalUrl, pageMeta } from "@/lib/brand";
 
 export const metadata = pageMeta(
   "/portfolio",
   "Our Work & Case Studies",
-  "Explore delivered software platforms, SaaS applications, e-commerce systems, and UI/UX product concepts built by PROLX."
+  "Explore delivered software platforms, SaaS applications, e-commerce systems, and UI/UX product concepts built by PROLX.",
 );
 
 function isConcept(p: Project) {
   const c = (p.client || "").toLowerCase();
   const cat = (p.category || "").toLowerCase();
   const s = (p.summary || "").toLowerCase();
-  return c.includes("concept") || cat === "ui/ux design" || s.includes("concept");
+  return (
+    c.includes("concept") || cat === "ui/ux design" || s.includes("concept")
+  );
 }
 
 export default async function Portfolio({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; category?: string }>;
+  searchParams: Promise<{ q?: string; category?: string; view?: string }>;
 }) {
-  const { q = "", category = "" } = await searchParams;
+  const { q = "", category = "", view = "work" } = await searchParams;
   const { data, error } = await publicProjects();
-  const projects = data || [];
-  const categories = Array.from(new Set(projects.map((p) => p.category).filter(Boolean)));
+  const projects = [...(data || [])].sort(
+    (a, b) => Number(isConcept(a)) - Number(isConcept(b)),
+  );
+  const categories = Array.from(
+    new Set(projects.map((p) => p.category).filter(Boolean)),
+  );
   const selected = projects.filter(
     (p) =>
       (!category || p.category === category) &&
+      (q || category || isConcept(p) === (view === "concepts")) &&
       [p.name, p.category, p.summary, p.industry]
         .join(" ")
         .toLowerCase()
-        .includes(q.toLowerCase())
+        .includes(q.toLowerCase()),
   );
 
   return (
     <PublicPage
       section="Our Work"
-      title="Our work, built with purpose."
+      title="Selected work"
       intro="Explore delivered client software platforms alongside UI/UX product concepts designed by the PROLX team."
     >
       <div className="space-y-8">
+        <div className="vlinks">
+          <Link href="/portfolio">Client work and products</Link>
+          <Link href="/portfolio?view=concepts">Design concepts ↗</Link>
+        </div>
         <form className="filters">
           <label>
             Search projects
@@ -74,6 +89,11 @@ export default async function Portfolio({
             </Link>
           )}
         </form>
+        {view === "concepts" && !q && !category && (
+          <a className="text-link" href="#design">
+            View design showcase ↓
+          </a>
+        )}
 
         {selected.length > 0 ? (
           <div className="space-y-6">
@@ -98,44 +118,32 @@ export default async function Portfolio({
                     href={`/portfolio/${p.slug}`}
                     className="block overflow-hidden bg-[#EAF5F3] lg:col-span-6"
                   >
-                    {p.slug.includes("spectrum") ? (
-                      <div className="relative flex h-full min-h-[280px] items-center justify-center bg-gradient-to-br from-[#F7F3EF] to-[#ECE4DC] p-5 sm:p-8">
-                        <div className="relative w-[84%] overflow-hidden rounded-xl border border-black/10 shadow-xl aspect-[896/626] bg-white">
-                          <Image
-                            src={SPECTRUM_ASSETS.homepageDesktop}
-                            alt="Spectrum Marketers redesigned desktop homepage"
-                            fill
-                            loading="lazy"
-                            sizes="(max-width: 1024px) 82vw, 520px"
-                            className="object-cover"
-                          />
-                        </div>
-                        <div className="absolute bottom-3 right-3 w-[24%] max-w-[132px] overflow-hidden rounded-xl border-2 border-[#101B1D] bg-white shadow-2xl aspect-[330/717]">
-                          <Image
-                            src={SPECTRUM_ASSETS.homepageMobile}
-                            alt="Spectrum Marketers redesigned mobile homepage"
-                            fill
-                            loading="lazy"
-                            sizes="135px"
-                            className="object-cover"
-                          />
-                        </div>
-                        <div className="hidden sm:block absolute top-3 left-3 w-[28%] max-w-[180px] overflow-hidden rounded-lg border border-[#007068]/30 bg-white shadow-lg">
-                          <div className="relative aspect-[16/10] w-full">
-                            <Image
-                              src={SPECTRUM_ASSETS.operationsDashboard}
-                              alt="Spectrum Marketers Operations Desk backend dashboard"
-                              fill
-                              loading="lazy"
-                              sizes="180px"
-                              className="object-cover object-top"
-                            />
-                          </div>
-                          <div className="bg-[#101B1D] px-2 py-0.5 font-mono text-[9px] text-[#7FD3C9]">
-                            Operations Desk
-                          </div>
-                        </div>
-                      </div>
+                    {p.slug === "mitms" ? (
+                      <img
+                        src="/work/mitms-drive.webp"
+                        width="1286"
+                        height="470"
+                        className="h-full object-contain"
+                        alt="MITMS driver application presentation"
+                      />
+                    ) : p.slug.includes("spectrum") ? (
+                      <picture>
+                        <source
+                          media="(max-width:600px)"
+                          srcSet={SPECTRUM_ASSETS.homepageMobile.replaceAll(
+                            " ",
+                            "%20",
+                          )}
+                        />
+                        <img
+                          className="w-full object-cover object-top max-h-[400px]"
+                          width="896"
+                          height="626"
+                          loading="lazy"
+                          src={SPECTRUM_ASSETS.homepageDesktop}
+                          alt="Spectrum Marketers storefront"
+                        />
+                      </picture>
                     ) : p.featured_image_url ? (
                       <div className="relative aspect-[16/10] h-full w-full">
                         <Image
@@ -173,8 +181,17 @@ export default async function Portfolio({
                               <Sparkles size={11} />
                               UI/UX Concept
                             </>
+                          ) : p.client?.toLowerCase().includes("prolx") ? (
+                            "Prolx product"
+                          ) : p.client ||
+                            [
+                              "mitms",
+                              "bake-bazaar-mart",
+                              "spectrum-marketers",
+                            ].includes(p.slug) ? (
+                            "Client delivery"
                           ) : (
-                            "Client Delivery"
+                            "Portfolio project"
                           )}
                         </span>
                         {p.category && (
@@ -189,7 +206,10 @@ export default async function Portfolio({
                       </div>
 
                       <h2 className="mt-3 text-2xl font-semibold tracking-[-0.03em] sm:text-3xl">
-                        <Link href={`/portfolio/${p.slug}`} className="hover:underline">
+                        <Link
+                          href={`/portfolio/${p.slug}`}
+                          className="hover:underline"
+                        >
                           {p.name}
                         </Link>
                       </h2>
@@ -199,12 +219,12 @@ export default async function Portfolio({
                           idx === 0 ? "text-[#C6D5D7]" : "text-[#52696B]"
                         }`}
                       >
-                        {p.summary}
+                        {p.summary?.split(/\s+/).slice(0, 25).join(" ")}
                       </p>
 
                       {techs.length > 0 && (
                         <div className="mt-4 flex flex-wrap gap-1.5">
-                          {techs.map((t: string) => (
+                          {techs.slice(0, 3).map((t: string) => (
                             <span
                               key={t}
                               className={`rounded-md border px-2.5 py-0.5 font-mono text-[11px] ${
@@ -251,7 +271,7 @@ export default async function Portfolio({
               );
             })}
           </div>
-        ) : (
+        ) : view === "concepts" && !q && !category ? null : (
           <CollectionNotice
             href="/portfolio"
             error={!!error}
@@ -263,6 +283,15 @@ export default async function Portfolio({
           />
         )}
       </div>
+      {view === "concepts" && !q && !category && (
+        <Link
+          id="design"
+          href="/portfolio/bake-bazaar-mart"
+          className="text-link"
+        >
+          Bake Bazaar Mart is now in delivered work ↗
+        </Link>
+      )}
     </PublicPage>
   );
 }

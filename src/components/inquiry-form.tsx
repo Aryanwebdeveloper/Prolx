@@ -1,5 +1,6 @@
 "use client";
 
+import { recordPublicEvent } from "@/lib/public-events";
 import React, { useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Loader2, Send } from "lucide-react";
@@ -26,13 +27,18 @@ export default function InquiryForm({
   mode = "project",
   job,
   services = [],
+  context = "",
 }: {
   mode?: "project" | "support" | "application";
   job?: string;
+  context?: string;
   services?: string[];
 }) {
   const { currency, countryName } = useCurrency();
-  const [status, setStatus] = useState<"idle" | "sending" | "saved" | "error">("idle");
+  const submitting = React.useRef(false);
+  const [status, setStatus] = useState<"idle" | "sending" | "saved" | "error">(
+    "idle",
+  );
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
 
@@ -40,27 +46,26 @@ export default function InquiryForm({
   const isSupport = mode === "support";
   const isProject = mode === "project";
 
-  const availableProjectTypes = Array.from(new Set([...PROJECT_TYPES, ...services]));
+  const availableProjectTypes = Array.from(
+    new Set([...PROJECT_TYPES, ...services]),
+  );
   const budgetOptions = BUDGET_OPTIONS[currency] || BUDGET_OPTIONS.USD;
 
   function toggleType(typeName: string) {
     setSelectedTypes((prev) =>
-      prev.includes(typeName) ? prev.filter((t) => t !== typeName) : [...prev, typeName]
+      prev.includes(typeName)
+        ? prev.filter((t) => t !== typeName)
+        : [...prev, typeName],
     );
   }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (status === "sending") return;
+    if (submitting.current || status === "saved") return;
+    submitting.current = true;
 
     const formData = new FormData(e.currentTarget);
     const getVal = (k: string) => String(formData.get(k) || "").trim();
-
-    if (isProject && selectedTypes.length === 0) {
-      setErrorMessage("Please select at least one project or service type.");
-      setStatus("error");
-      return;
-    }
 
     setStatus("sending");
     setErrorMessage("");
@@ -76,7 +81,9 @@ export default function InquiryForm({
     ]
       .filter(([, key]) => key === "currencyPref" || Boolean(getVal(key)))
       .map(([label, key]) =>
-        key === "currencyPref" ? `${label}: ${currency}` : `${label}: ${getVal(key)}`
+        key === "currencyPref"
+          ? `${label}: ${currency}`
+          : `${label}: ${getVal(key)}`,
       )
       .join("\n");
 
@@ -84,7 +91,7 @@ export default function InquiryForm({
       ? `Application · ${job}`
       : isSupport
         ? `Support · ${getVal("category")}`
-        : selectedTypes.join(", ");
+        : selectedTypes.join(", ") || "Not sure yet";
 
     try {
       const { error } = await submitContact({
@@ -99,12 +106,17 @@ export default function InquiryForm({
 
       if (error) {
         setErrorMessage(error.message);
+        submitting.current = false;
         setStatus("error");
       } else {
         setStatus("saved");
+        if (isProject) recordPublicEvent("inquiry_accepted");
       }
     } catch {
-      setErrorMessage("A network error occurred. Please check your connection and try again.");
+      submitting.current = false;
+      setErrorMessage(
+        "A network error occurred. Please check your connection and try again.",
+      );
       setStatus("error");
     }
   }
@@ -143,6 +155,7 @@ export default function InquiryForm({
             type="button"
             onClick={() => {
               setSelectedTypes([]);
+              submitting.current = false;
               setStatus("idle");
             }}
             className="text-link"
@@ -163,7 +176,12 @@ export default function InquiryForm({
       <div aria-hidden className="hidden">
         <label>
           Leave this field blank
-          <input type="text" name="company_website" tabIndex={-1} autoComplete="off" />
+          <input
+            type="text"
+            name="company_website"
+            tabIndex={-1}
+            autoComplete="off"
+          />
         </label>
       </div>
 
@@ -198,11 +216,14 @@ export default function InquiryForm({
       </div>
 
       {isProject && (
-        <>
+        <details>
+          <summary className="cursor-pointer py-4 font-semibold">
+            Add project details
+          </summary>
           {/* Multi-select Project / Service Type */}
           <div>
             <span className="block text-[13px] font-semibold text-[#101B1D]">
-              Project or service type <span className="text-[#ED333E]">*</span>
+              Project or service type
             </span>
             <p className="mt-0.5 text-xs text-[#52696B]">
               Select one or more areas that match what you&apos;re building.
@@ -241,14 +262,21 @@ export default function InquiryForm({
             </label>
             <label className="field">
               <span>WhatsApp / phone (optional)</span>
-              <input name="phone" type="tel" autoComplete="tel" placeholder="+92 3XX XXXXXXX" />
+              <input
+                name="phone"
+                type="tel"
+                autoComplete="tel"
+                placeholder="+92 3XX XXXXXXX"
+              />
             </label>
             <label className="field">
               <span>Country (optional)</span>
               <input
                 name="country"
                 autoComplete="country-name"
-                defaultValue={countryName !== "International" ? countryName : ""}
+                defaultValue={
+                  countryName !== "International" ? countryName : ""
+                }
                 placeholder="e.g. Pakistan, UK, UAE"
               />
             </label>
@@ -281,12 +309,14 @@ export default function InquiryForm({
                   <option value="Within 2–4 weeks">Within 2–4 weeks</option>
                   <option value="1–2 months">1–2 months</option>
                   <option value="2–4 months">2–4 months</option>
-                  <option value="Long-term / Ongoing">Long-term / Ongoing partnership</option>
+                  <option value="Long-term / Ongoing">
+                    Long-term / Ongoing partnership
+                  </option>
                 </select>
               </label>
             </div>
           </div>
-        </>
+        </details>
       )}
 
       {isSupport && (
@@ -333,7 +363,12 @@ export default function InquiryForm({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="field">
             <span>Phone / WhatsApp (optional)</span>
-            <input name="phone" type="tel" autoComplete="tel" placeholder="+92 3XX XXXXXXX" />
+            <input
+              name="phone"
+              type="tel"
+              autoComplete="tel"
+              placeholder="+92 3XX XXXXXXX"
+            />
           </label>
           <label className="field">
             <span>Portfolio or LinkedIn URL (optional)</span>
@@ -348,7 +383,7 @@ export default function InquiryForm({
             ? "Why are you interested in this role?"
             : isSupport
               ? "Describe the issue"
-              : "Brief project description"}{" "}
+              : "What do you need?"}{" "}
           <span className="text-[#ED333E]">*</span>
         </span>
         <textarea
@@ -356,12 +391,13 @@ export default function InquiryForm({
           minLength={10}
           maxLength={8000}
           name="message"
+          defaultValue={context}
           placeholder={
             isCareer
               ? "Share relevant experience, projects, or skills you bring..."
               : isSupport
                 ? "Include account email, certificate ID, or invoice reference if applicable..."
-                : "Tell us what problem you are solving, who will use the software, and any key integrations..."
+                : "We manage deliveries in spreadsheets and need one place to track them."
           }
         />
       </label>
@@ -374,7 +410,11 @@ export default function InquiryForm({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-        <button type="submit" className="action" disabled={status === "sending"}>
+        <button
+          type="submit"
+          className="action"
+          disabled={status === "sending"}
+        >
           {status === "sending" ? (
             <>
               <Loader2 size={16} className="animate-spin" />

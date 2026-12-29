@@ -1,5 +1,6 @@
 "use client";
 
+import { recordPublicEvent } from "@/lib/public-events";
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -22,14 +23,7 @@ import { submitConsultation } from "@/app/book-consultation/actions";
 import { BUDGET_OPTIONS } from "@/lib/region";
 import { CurrencySelector, useCurrency } from "./currency-context";
 
-const STEP_LABELS = [
-  "Choose meeting type",
-  "Select date",
-  "Choose available time",
-  "Your contact details",
-  "Project or questions",
-  "Review and confirm",
-];
+const STEP_LABELS = ["Meeting and time", "Your details", "Review and submit"];
 
 export default function ConsultationWizard({
   dates,
@@ -44,6 +38,7 @@ export default function ConsultationWizard({
   const { currency } = useCurrency();
   const [step, setStep] = useState(0);
   const [done, setDone] = useState(false);
+  const sending = React.useRef(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [timezone, setTimezone] = useState("Asia/Karachi");
@@ -79,14 +74,33 @@ export default function ConsultationWizard({
   const isSlotBooked = (date: string, time: string) =>
     bookedSlots.includes(`${date}__${time}`);
 
-  const meeting = meetingTypes.find((t) => t.id === form.type) || meetingTypes[0];
+  function localSlot(slot: string) {
+    if (!slot || !form.date) return "";
+    const hour =
+      (Number(slot.split(":")[0]) % 12) + (slot.includes("PM") ? 12 : 0);
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: timezone,
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(
+      new Date(
+        form.date +
+          "T" +
+          String(hour).padStart(2, "0") +
+          slot.slice(slot.indexOf(":"), slot.indexOf(":") + 3) +
+          ":00+05:00",
+      ),
+    );
+  }
+  const meeting =
+    meetingTypes.find((t) => t.id === form.type) || meetingTypes[0];
   const budgetChoices = BUDGET_OPTIONS[currency] || BUDGET_OPTIONS.USD;
 
   async function handleNext(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg("");
 
-    if (step === 2 && isSlotBooked(form.date, form.time)) {
+    if (step === 0 && (!form.time || isSlotBooked(form.date, form.time))) {
       setErrorMsg("That slot is already reserved. Please select an open time.");
       return;
     }
@@ -96,7 +110,8 @@ export default function ConsultationWizard({
       return;
     }
 
-    if (busy) return;
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
 
     try {
@@ -109,10 +124,14 @@ export default function ConsultationWizard({
         setErrorMsg(error.message);
       } else {
         setDone(true);
+        recordPublicEvent("booking_requested");
       }
     } catch {
-      setErrorMsg("A network error occurred while submitting your request. Please try again.");
+      setErrorMsg(
+        "A network error occurred while submitting your request. Please try again.",
+      );
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -131,16 +150,17 @@ export default function ConsultationWizard({
         </div>
 
         <p className="mt-3 text-sm leading-relaxed text-[#101B1D] sm:text-base">
-          Your request for a <strong>{meeting.label}</strong> ({meeting.duration}) on{" "}
-          <strong>{dateLabel(form.date)}</strong> at <strong>{form.time} PKT</strong>{" "}
-          (Asia/Karachi) has been recorded.
+          Your request for a <strong>{meeting.label}</strong> (
+          {meeting.duration}) on <strong>{dateLabel(form.date)}</strong> at{" "}
+          <strong>{form.time} PKT</strong> (Asia/Karachi) has been recorded.
         </p>
 
         <div className="mt-5 rounded-xl border border-[#DFE8E7] bg-white p-4 text-xs leading-relaxed text-[#52696B]">
-          <strong className="text-[#101B1D]">What happens next:</strong> This submission
-          records a meeting request—not an automated calendar confirmation yet. Our team
-          reviews schedule availability and follows up via <strong>{form.email}</strong>{" "}
-          to confirm your meeting link. No payment card or deposit is required.
+          <strong className="text-[#101B1D]">What happens next:</strong> This
+          submission records a meeting request—not an automated calendar
+          confirmation yet. Our team reviews schedule availability and follows
+          up via <strong>{form.email}</strong> to confirm your meeting link. No
+          payment card or deposit is required.
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-4">
@@ -196,7 +216,10 @@ export default function ConsultationWizard({
           </div>
         </div>
 
-        <h2 className="text-2xl font-semibold text-[#101B1D]" aria-live="polite">
+        <h2
+          className="text-2xl font-semibold text-[#101B1D]"
+          aria-live="polite"
+        >
           {STEP_LABELS[step]}
         </h2>
 
@@ -233,11 +256,11 @@ export default function ConsultationWizard({
         )}
 
         {/* Step 2: Select Date */}
-        {step === 1 && (
+        {step === 0 && (
           <div className="space-y-4">
             <p className="text-sm text-[#52696B]">
-              Select a weekday for your session. All base times are scheduled in Pakistan
-              Standard Time (Asia/Karachi, UTC+5).
+              Select a weekday for your session. All base times are scheduled in
+              Pakistan Standard Time (Asia/Karachi, UTC+5).
             </p>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               {dates.slice(0, 12).map((d) => {
@@ -247,7 +270,14 @@ export default function ConsultationWizard({
                     key={d}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setField("date", d)}
+                    onClick={() =>
+                      setForm((prev) => ({
+                        ...prev,
+                        date: d,
+                        time:
+                          slots.find((slot) => !isSlotBooked(d, slot)) || "",
+                      }))
+                    }
                     className={`rounded-xl border p-3 text-left text-xs transition-all ${
                       active
                         ? "border-[#007068] bg-[#EAF5F3] font-semibold text-[#004C48] shadow-2xs"
@@ -266,7 +296,7 @@ export default function ConsultationWizard({
         )}
 
         {/* Step 3: Select Available Time + Timezone */}
-        {step === 2 && (
+        {step === 0 && (
           <div className="space-y-5">
             <div className="rounded-xl border border-[#DFE8E7] bg-[#F5F8F8] p-4">
               <label className="field">
@@ -292,7 +322,7 @@ export default function ConsultationWizard({
 
             <div>
               <p className="mb-2.5 text-xs font-semibold text-[#52696B]">
-                Available times on {dateLabel(form.date)} (PKT · Asia/Karachi):
+                Times in {timezone} for {dateLabel(form.date)} in Pakistan
               </p>
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 {slots.map((slot) => {
@@ -300,7 +330,7 @@ export default function ConsultationWizard({
                   const active = form.time === slot && !taken;
                   return (
                     <button
-                      key={slot}
+                      key={localSlot(slot)}
                       type="button"
                       disabled={taken}
                       aria-pressed={active}
@@ -324,7 +354,7 @@ export default function ConsultationWizard({
         )}
 
         {/* Step 4: Contact Details */}
-        {step === 3 && (
+        {step === 1 && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="field">
@@ -366,7 +396,7 @@ export default function ConsultationWizard({
         )}
 
         {/* Step 5: Project or Questions */}
-        {step === 4 && (
+        {step === 1 && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DFE8E7] bg-[#F5F8F8] p-3">
               <span className="text-xs font-medium text-[#52696B]">
@@ -401,7 +431,8 @@ export default function ConsultationWizard({
 
             <label className="field">
               <span>
-                Describe your project or questions <span className="text-[#ED333E]">*</span>
+                Describe your project or questions{" "}
+                <span className="text-[#ED333E]">*</span>
               </span>
               <textarea
                 required
@@ -416,13 +447,19 @@ export default function ConsultationWizard({
         )}
 
         {/* Step 6: Review & Confirm */}
-        {step === 5 && (
+        {step === 2 && (
           <div className="space-y-4">
             <dl className="facts rounded-xl border border-[#DFE8E7] bg-[#F5F8F8] px-4">
               {[
-                ["Session", `${meeting.label} (${meeting.duration} · ${meeting.costLabel})`],
-                ["Requested Slot", `${dateLabel(form.date)} at ${form.time} PKT`],
-                ["Your Timezone", timezone],
+                [
+                  "Session",
+                  `${meeting.label} (${meeting.duration} · ${meeting.costLabel})`,
+                ],
+                [
+                  "Requested Slot",
+                  `${dateLabel(form.date)} at ${form.time} PKT`,
+                ],
+                ["Your local time", localSlot(form.time) + " · " + timezone],
                 ["Contact", `${form.name} (${form.email})`],
                 ["Company", form.company],
                 ["Estimated Budget", form.budget],
@@ -438,9 +475,9 @@ export default function ConsultationWizard({
                 ))}
             </dl>
             <p className="text-xs leading-relaxed text-[#52696B]">
-              Submitting sends a consultation request to the PROLX team. No payment card is
-              required, and cancellations or reschedules can be requested anytime by email or
-              WhatsApp.
+              Submitting sends a consultation request to the PROLX team. No
+              payment card is required, and cancellations or reschedules can be
+              requested anytime by email or WhatsApp.
             </p>
           </div>
         )}
@@ -499,7 +536,9 @@ export default function ConsultationWizard({
           <h3 className="mt-3 text-xl font-semibold text-[#101B1D]">
             {meeting.label}
           </h3>
-          <p className="mt-1 text-xs font-medium text-[#007068]">{meeting.duration}</p>
+          <p className="mt-1 text-xs font-medium text-[#007068]">
+            {meeting.duration}
+          </p>
           <p className="mt-3 text-sm leading-relaxed text-[#52696B]">
             {meeting.about}
           </p>
@@ -528,8 +567,9 @@ export default function ConsultationWizard({
             Honest Scheduling Policy
           </div>
           <p className="mt-1.5">
-            Submitted times reserve your requested slot in our queue while our engineering
-            team confirms calendar availability and shares the meeting link via email.
+            Submitted times reserve your requested slot in our queue while our
+            engineering team confirms calendar availability and shares the
+            meeting link via email.
           </p>
         </div>
       </aside>

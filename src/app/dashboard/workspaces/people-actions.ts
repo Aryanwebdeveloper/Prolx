@@ -5,7 +5,8 @@ import { z } from "zod";
 import { createClient } from "@/../supabase/server";
 import { createServiceClient } from "@/lib/prolx-os/supabase-admin";
 import { verifyWorkspacePermission } from "@/lib/prolx-os/workspace-permissions";
-import { uploadImage, deleteImage } from "@/app/image-actions";
+import {retireAvatar} from "@/lib/retire-avatar";
+import { uploadImage } from "@/app/image-actions";
 import { workspaceTitles, type Workspace } from "@/lib/prolx-os/workspaces";
 
 export type PeopleDirectoryRow = {
@@ -1119,7 +1120,7 @@ export async function updateProfilePhotoAction(formData: FormData) {
 
   if (actionType === "remove") {
     await admin.from("profiles").update({ avatar_url: null, updated_at: new Date().toISOString() }).eq("id", targetUserId);
-    if (profile?.avatar_url) await deleteImage("avatars", profile.avatar_url);
+    if (profile?.avatar_url) await retireAvatar(profile.avatar_url);
     if (orgId && workspace) {
       await logPeopleAudit(orgId, user.id, workspace, "profile_photo_removed", "profiles", targetUserId, {});
     }
@@ -1152,7 +1153,7 @@ export async function updateProfilePhotoAction(formData: FormData) {
   if (updErr) return { error: updErr.message };
 
   if (profile?.avatar_url && profile.avatar_url !== newUrl) {
-    await deleteImage("avatars", profile.avatar_url);
+    await retireAvatar(profile.avatar_url);
   }
 
   // Sync to public team_members ONLY if auto_sync_avatar is explicitly enabled

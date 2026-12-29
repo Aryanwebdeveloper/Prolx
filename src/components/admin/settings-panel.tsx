@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Save, Lock } from "lucide-react";
 import { getSiteSettings, updateSiteSettings } from "@/app/settings-actions";
+import { office } from "@/components/prolx-v5/location";
 import { createClient } from "../../../supabase/client";
 
 export default function SettingsPanel() {
@@ -10,7 +11,7 @@ export default function SettingsPanel() {
     site_name: "Prolx CMS",
     contact_email: "hello@prolx.cloud",
     contact_phone: "",
-    address: "Abbottabad, Pakistan",
+    address: office,
     seo_description: "We build digital experiences that drive growth.",
     facebook_url: "",
     twitter_url: "",
@@ -29,7 +30,7 @@ export default function SettingsPanel() {
     async function loadData() {
       const { data } = await getSiteSettings();
       if (data && Object.keys(data).length > 0) {
-        setSettings(prev => ({ ...prev, ...data }));
+        setSettings(prev => ({ ...prev, ...data, address: office }));
       }
       setLoading(false);
     }

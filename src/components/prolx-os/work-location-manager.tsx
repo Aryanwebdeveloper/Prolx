@@ -436,6 +436,7 @@ export function OfficeLocationsManager({
 
   async function handleSaveOffice(e: React.FormEvent) {
     e.preventDefault();
+    if(parsedLat==null||parsedLng==null||Math.abs(parsedLat)>90||Math.abs(parsedLng)>180 || !window.confirm("Save "+name+" at "+parsedLat+", "+parsedLng+" with the displayed coverage?"))return;
     if (parsedLat === null || parsedLng === null) {
       toast.error("Valid latitude and longitude are required.");
       return;

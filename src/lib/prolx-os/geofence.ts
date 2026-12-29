@@ -167,7 +167,8 @@ export function evaluateGeofence(
 } {
   const activeWithCoords = locations.filter(
     (loc) =>
-      loc.active &&
+      loc.active && (loc.location_type!=="office" || (options.assignedOfficeId ? loc.id===options.assignedOfficeId : loc.is_assigned)) &&
+      Math.abs(Number(loc.latitude))<=90 && Math.abs(Number(loc.longitude))<=180 &&
       loc.latitude !== null &&
       loc.longitude !== null &&
       Number.isFinite(Number(loc.latitude)) &&
@@ -217,38 +218,8 @@ export function evaluateGeofence(
   const exitRadius = Math.max(chosen.exit_radius_m || policy.exit_radius_m, entryRadius);
   const maxAccuracy = chosen.gps_accuracy_m || policy.gps_accuracy_m || 50;
 
-  if (obs.accuracyMeters > maxAccuracy) {
-    if (bestDistance - obs.accuracyMeters >= exitRadius) {
-      return {
-        classification: "distant_outside_low_accuracy",
-        location: chosen,
-        distanceMeters: Math.round(bestDistance),
-        accuracyMeters: Math.round(obs.accuracyMeters),
-        effectiveEntryRadius: entryRadius,
-        effectiveExitRadius: exitRadius,
-        assignedOfficeDistanceMeters: assignedDistance,
-        assignedOfficeName: assignedName,
-      };
-    }
-    // Level 2/3 Adaptive Indoor GPS Verification:
-    // When reported uncertainty is <= 150m AND the entire uncertainty envelope (distance + accuracy)
-    // fits strictly inside the authorized entry radius (e.g. 18m + 129m = 147m <= 150m),
-    // treat as a valid indoor candidate (still subject to multi-sample confirmation in stepGeofenceMachine).
-    // Boundary-overlapping samples (e.g. 109m + 129m = 238m > 150m) remain low_accuracy / unverified.
-    if (obs.accuracyMeters <= 150 && bestDistance + obs.accuracyMeters <= entryRadius) {
-      return {
-        classification: "strong_inside",
-        location: chosen,
-        distanceMeters: Math.round(bestDistance),
-        accuracyMeters: Math.round(obs.accuracyMeters),
-        effectiveEntryRadius: entryRadius,
-        effectiveExitRadius: exitRadius,
-        assignedOfficeDistanceMeters: assignedDistance,
-        assignedOfficeName: assignedName,
-      };
-    }
-    return {
-      classification: "low_accuracy",
+  if (!(obs.accuracyMeters>0 && obs.accuracyMeters<=maxAccuracy)) {
+    return {classification: "low_accuracy",
       location: chosen,
       distanceMeters: Math.round(bestDistance),
       accuracyMeters: Math.round(obs.accuracyMeters),
@@ -273,7 +244,7 @@ export function evaluateGeofence(
     };
   }
 
-  if (bestDistance - obs.accuracyMeters >= exitRadius) {
+  if (bestDistance - obs.accuracyMeters > entryRadius) {
     return {
       classification: "strong_outside",
       location: chosen,

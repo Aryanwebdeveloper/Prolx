@@ -99,7 +99,7 @@ export function StaffOverview({
       <div className="flex flex-col gap-3 rounded-2xl border bg-card p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-xs font-medium uppercase tracking-wider text-[#008C83]">Employee Workspace</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+          <h1 className="[overflow-wrap:anywhere] mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
             Welcome back, {userName}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -108,7 +108,7 @@ export function StaffOverview({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 [&_a]:min-h-11">
           <Button asChild variant="outline" size="sm">
             <Link href={workspacePath(grant, "leave")}>
               <Calendar size={14} className="mr-1.5" aria-hidden="true" />
@@ -145,7 +145,7 @@ export function StaffOverview({
       />
 
       {/* Monthly Summary Metrics */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4 [&>*]:min-w-0 [&_*]:break-words">
         <MetricCard
           label="Present this month"
           value={overview.monthlyStats.presentDays}
@@ -293,7 +293,7 @@ export function StaffOverview({
           {/* Quick Links */}
           <section className="rounded-xl border bg-card p-5 shadow-sm">
             <h2 className="mb-3 text-base font-semibold text-foreground">Quick Links</h2>
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="grid grid-cols-2 gap-2 text-sm [&_a]:min-h-11 pb-[env(safe-area-inset-bottom)]">
               <Link href={workspacePath(grant, "timesheets")} className="flex items-center gap-2 rounded-lg border p-2.5 font-medium hover:bg-muted">
                 <Clock size={14} className="text-[#008C83]" aria-hidden="true" />
                 Timesheets

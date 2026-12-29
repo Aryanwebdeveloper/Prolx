@@ -16,6 +16,9 @@ import {
 import { WorkspaceForm } from "@/components/prolx-os/workspace-controls";
 import type { Section } from "@/components/prolx-os/workspace-shell";
 import type { Workspace, WorkspaceGrant } from "@/lib/prolx-os/workspaces";
+import { getRecruitmentWorkspaceBundleAction } from "@/app/recruitment-actions";
+import { RecruitmentWorkspace } from "@/components/prolx-os/recruitment/recruitment-workspace";
+import { RECRUITMENT_TABS, type RecruitmentTab } from "@/lib/prolx-os/recruitment";
 
 type Option = { value: string; label: string };
 const options = (values: readonly string[]) => values.map((value) => ({ value, label: labelStatus(value) }));
@@ -32,6 +35,7 @@ export async function renderExtendedSection({
   departmentOptions,
   employeeOptions,
   projectOptions,
+  recruitmentParams,
 }: {
   section: Section;
   workspace: Workspace;
@@ -43,6 +47,16 @@ export async function renderExtendedSection({
   departmentOptions: Option[];
   employeeOptions: Option[];
   projectOptions: Option[];
+  recruitmentParams?: {
+    tab?: string;
+    job?: string;
+    stage?: string;
+    type?: string;
+    reviewer?: string;
+    rating?: string;
+    range?: string;
+    app?: string;
+  };
 }) {
   const scope = { p_org: grant.organization_id, p_workspace: workspace };
   const departmentScope = { ...scope, p_department: grant.department_id };
@@ -244,26 +258,53 @@ export async function renderExtendedSection({
   }
 
   if (section === "recruitment") {
-    const { data, error } = await supabase.rpc("prolx_applications", { ...scope, p_offset: (page - 1) * 25 });
-    const apps = (data ?? []) as { id: string; job_title: string; candidate_name: string; candidate_email: string; portfolio_url: string | null; stage: string }[];
+    const requestedTab = recruitmentParams?.tab;
+    const activeTab: RecruitmentTab =
+      requestedTab && (RECRUITMENT_TABS as readonly string[]).includes(requestedTab)
+        ? (requestedTab as RecruitmentTab)
+        : recruitmentParams?.app || recruitmentParams?.job || recruitmentParams?.stage
+          ? "applications"
+          : "overview";
+
+    const bundleRes = await getRecruitmentWorkspaceBundleAction(grant.organization_id, workspace, {
+      job: recruitmentParams?.job,
+      stage: recruitmentParams?.stage,
+      type: recruitmentParams?.type,
+      q: query,
+      reviewer: recruitmentParams?.reviewer,
+      rating: recruitmentParams?.rating,
+      range: recruitmentParams?.range || "30d",
+      page,
+    });
+
+    if (bundleRes.error || !bundleRes.data) {
+      return (
+        <ErrorState
+          title={bundleRes.code === "FORBIDDEN" ? "Recruitment access restricted" : "Recruitment workspace could not load"}
+          description={bundleRes.error || "Unable to load recruitment records right now."}
+          retryHref={path}
+          diagnosticCode={bundleRes.code ?? undefined}
+        />
+      );
+    }
+
     return (
-      <Records
-        title="Applicant tracking system (ATS)"
-        headers={["Candidate", "Email", "Vacancy", "Portfolio", "Stage", "Move stage"]}
-        path={path} page={page} hasMore={apps.length > 25} error={!!error} exportFilename="recruitment-applications"
-        rows={apps.slice(0, 25).map((a) => ({
-          id: a.id,
-          cells: [
-            a.candidate_name,
-            a.candidate_email,
-            a.job_title,
-            a.portfolio_url || "—",
-            labelStatus(a.stage),
-            <WorkspaceForm grant={grant} intent="application-stage" label="Update" fields={{ id: a.id }} compact>
-              <Choice label="Stage" name="stage" options={options(["applied", "screening", "shortlisted", "interview", "evaluation", "offer", "hired", "rejected"])} value={a.stage} />
-            </WorkspaceForm>,
-          ],
-        }))}
+      <RecruitmentWorkspace
+        grant={grant}
+        workspace={workspace}
+        bundle={bundleRes.data}
+        initialTab={activeTab}
+        initialFilters={{
+          job: recruitmentParams?.job,
+          stage: recruitmentParams?.stage,
+          type: recruitmentParams?.type,
+          q: query,
+          reviewer: recruitmentParams?.reviewer,
+          rating: recruitmentParams?.rating,
+          range: recruitmentParams?.range || "30d",
+          page,
+          app: recruitmentParams?.app,
+        }}
       />
     );
   }

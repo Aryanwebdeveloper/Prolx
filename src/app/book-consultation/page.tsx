@@ -29,7 +29,7 @@ export default async function Booking({
       title={
         topic === "academy"
           ? "Book your PROLX Academy demo session."
-          : "Let’s discuss what you’re building."
+          : "Choose a meeting and time"
       }
       intro={
         topic === "academy"
@@ -37,9 +37,9 @@ export default async function Booking({
           : "Schedule an introductory conversation with our team to discuss your requirements, ask questions, and explore possible solutions."
       }
     >
-      <Wizard
+      {!bookedSlots&&<p role="alert">Availability is unavailable. <a className="text-link" href="/contact">Contact us directly ↗</a></p>}<Wizard
         dates={consultationDates()}
-        bookedSlots={bookedSlots}
+        bookedSlots={bookedSlots??[]}
         initialTopic={topic}
       />
     </PublicPage>

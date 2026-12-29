@@ -3,7 +3,8 @@ import { Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { brand } from "@/lib/brand";
 
 export default async function FooterContact() {
-  const { email, phone, whatsappUrl, address, socials } = await publicSettings();
+  const { email, phone, whatsappUrl, address, socials } =
+    await publicSettings();
 
   return (
     <div className="mt-4 space-y-2.5 text-sm text-[#52696B]">
@@ -11,12 +12,17 @@ export default async function FooterContact() {
         <MapPin size={15} className="mt-0.5 shrink-0 text-[#007068]" />
         <span>
           {address}{" "}
-          <span className="text-xs text-[#52696B]/80">({brand.addressStatus})</span>
+          <a className="block text-link" href="/corporate">
+            Registered with SECP, Pakistan
+          </a>
         </span>
       </div>
       <div className="flex items-center gap-2.5">
         <Mail size={15} className="shrink-0 text-[#007068]" />
-        <a href={`mailto:${email}`} className="hover:text-[#007068] transition-colors">
+        <a
+          href={`mailto:${email}`}
+          className="hover:text-[#007068] transition-colors"
+        >
           {email}
         </a>
       </div>
